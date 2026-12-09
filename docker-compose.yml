@@ -1,0 +1,53 @@
+
+services:
+
+  # Honeypot SSH/Telnet
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: ibertex-cowrie
+    restart: unless-stopped
+
+    ports:
+      - "2222:2222"
+      - "2223:2223"
+
+    volumes:
+      - ./logs/cowrie:/cowrie/var/log/cowrie
+
+    networks:
+      - dmz
+
+  # Honeypot de servicios de red
+  opencanary:
+    build:
+      context: ./opencanary-src
+      dockerfile: Dockerfile.stable
+
+    image: ibertex-opencanary:stable
+    container_name: ibertex-opencanary
+
+    restart: unless-stopped
+
+    ports:
+      - "21:21"
+      - "80:80"
+
+    volumes:
+      - ./config/opencanary.conf:/root/.opencanary.conf:ro
+      - ./logs/opencanary:/var/tmp
+
+    tmpfs:
+      - /run
+
+    mem_limit: 512m
+    pids_limit: 200
+    cpus: 1.0
+
+    networks:
+      - dmz
+
+
+networks:
+  dmz:
+    name: ibertex-dmz
+    driver: bridge
