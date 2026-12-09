@@ -45,7 +45,29 @@ services:
 
     networks:
       - dmz
+      
+ # Honeypot IA  Beelzebub
+  beelzebub:
+    build:
+      context: ./beelzebub/src
+      args:
+        BEELZEBUB_GITHUB_TOKEN: ${BEELZEBUB_GITHUB_TOKEN:-}
 
+    image: ibertex-beelzebub:local
+    container_name: ibertex-beelzebub
+    restart: unless-stopped
+
+    ports:
+      - "2224:22"
+      - "8082:80"
+
+    volumes:
+      - ./beelzebub/configurations:/configurations:ro
+      - ./beelzebub/state:/state
+      - ./logs/beelzebub:/logs
+
+    networks:
+      - dmz
 
 networks:
   dmz:
