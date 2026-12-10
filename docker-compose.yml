@@ -63,12 +63,17 @@ services:
   # ------------------------------------------------------- honeypots clásicos
   cowrie:
     <<: *hardening
-    image: cowrie/cowrie:latest   # TODO: fijar un tag concreto antes de entregar
+    build: ./cowrie        # cowrie/cowrie + sistema de ficheros de Ibertex (cowrie/customize_fs.py)
+    image: ibertex-cowrie:local
     container_name: ibertex-cowrie
     environment:
       # Telnet viene desactivado por defecto en Cowrie; se activa por variable de
       # entorno (equivale a [telnet] enabled = yes en cowrie.cfg).
       - COWRIE_TELNET_ENABLED=yes
+      # Perfil de Ibertex (por defecto). Con LAB_COWRIE=fabrica, lab.sh deja estas
+      # variables vacías y Cowrie usa su hostname (svr04) y su sistema de ficheros de fábrica.
+      - COWRIE_HONEYPOT_HOSTNAME=${COWRIE_HOSTNAME-ibx-dmz-sftp01}
+      - COWRIE_SHELL_FILESYSTEM=${COWRIE_FS-/cowrie/ibertex-fs.pickle}
     depends_on:
       init-perms:
         condition: service_completed_successfully

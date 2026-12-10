@@ -195,6 +195,8 @@ Todas las pruebas se lanzan desde el contenedor atacante (172.25.0.100), dentro 
 | 8 · Informe | `./lab.sh informe` | Junta lo anterior en un Markdown | `informe_<fecha>.md` |
 | 9 · Sesión manual | — | SSH/Telnet/HTTP interactivo contra cada honeypot | — |
 
+**Cowrie de fábrica frente a Cowrie de Ibertex.** Por defecto Cowrie simula `ibx-dmz-sftp01`, el servidor SFTP de Ibertex con los transportistas (`cowrie/customize_fs.py`): Debian 12, administrador `ibxadmin`, cuenta `transportes`, ficheros de envíos y un fichero cebo con credenciales falsas. Para medir la configuración de fábrica (hostname `svr04`, usuario `phil`), desplegad con `LAB_COWRIE=fabrica ./lab.sh`.
+
 Credenciales para las pruebas manuales: usuario `root`, contraseña `Ibertex2026` (la aceptan Cowrie y Beelzebub; Cowrie rechaza `root/root` a propósito).
 
 ## 8. Recopilación de evidencias

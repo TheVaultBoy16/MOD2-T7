@@ -23,7 +23,7 @@ warn()  { printf "  ${Y}[AVISO]${N} %s\n" "$1"; }
 fail()  { printf "  ${R}[FALLO]${N} %s\n" "$1"; }
 title() { printf "\n${B}${C}== %s ==${N}\n" "$1"; }
 pause() { [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ] && read -rp $'\nPulsa Enter para volver al menú...' _; }
-ts()    { date +%Y%m%d_%H%M%S; }
+ts()    { date -u +%Y%m%d_%H%M%S; }   # UTC, igual que los ficheros que crean los contenedores
 
 # ------------------------------------------------------- acelerador del LLM
 # La elección (nvidia / amd / cpu) se guarda en .lab.env y se puede forzar con
@@ -168,6 +168,9 @@ CFG_HASH_GALAH=$(cfg_hash config/galah/config-lab.yaml)
 CFG_HASH_OPENCANARY=$(cfg_hash config/opencanary.conf)
 CFG_HASH_OLLAMA=$(cfg_hash config/ollama/Modelfile)
 export CFG_HASH_BEELZEBUB CFG_HASH_GALAH CFG_HASH_OPENCANARY CFG_HASH_OLLAMA
+# Perfil de Cowrie: ibertex (por defecto) o fabrica (configuración de origen, para comparar)
+LAB_COWRIE=${LAB_COWRIE:-ibertex}
+if [ "$LAB_COWRIE" = fabrica ]; then export COWRIE_HOSTNAME=svr04 COWRIE_FS=""; fi
 HONEYPOTS=(cowrie opencanary beelzebub galah)
 SSH_PASS="Ibertex2026"   # la aceptan Cowrie y Beelzebub (Cowrie rechaza root/root)
 
@@ -414,7 +417,7 @@ ${B}${C}
   ╔══════════════════════════════════════════════════════════╗
   ║   Ibertex · T7 Honeypots y deception con IA              ║
   ╚══════════════════════════════════════════════════════════╝${N}
-  Estado del laboratorio: ${st}    ·    LLM en: ${hw}
+  Estado del laboratorio: ${st}    ·    LLM en: ${hw}    ·    Cowrie: ${LAB_COWRIE}
 
   ${B}Laboratorio${N}
    1) Comprobar requisitos del equipo
