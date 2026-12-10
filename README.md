@@ -45,11 +45,21 @@ Los puertos solo se publican en `127.0.0.1`, de modo que el laboratorio no es ac
 
 ## 3. Requisitos previos
 
-- Linux con Docker Engine y Docker Compose v2.
-- Unos 8 GB de RAM (el modelo `qwen2.5:3b` corre en CPU dentro del contenedor de Ollama).
-- Conexión a Internet en el primer despliegue (imágenes, código de los honeypots y modelo).
+El laboratorio solo depende de Docker; no hay que instalar nada más en el anfitrión.
 
-Ya no hace falta instalar Ollama en el anfitrión ni clonar a mano OpenCanary, Beelzebub o Galah: Compose descarga cada proyecto en un commit fijo y el servicio `ollama-init` descarga el modelo.
+| Requisito | Mínimo |
+|---|---|
+| Sistema operativo | Linux con Docker (cualquier distribución) |
+| Docker Engine | 24 o superior, con BuildKit (activo por defecto) |
+| Docker Compose | v2.17 o superior (por `dockerfile_inline` y los contextos Git) |
+| RAM disponible para Docker | 8 GB (el modelo `qwen2.5:3b` corre en CPU) |
+| Disco | ~10 GB (imágenes + modelo) |
+| Arquitectura | x86_64 o arm64 |
+| Red | Acceso a Internet en el primer despliegue (imágenes, código y modelo) |
+
+Compose descarga OpenCanary, Beelzebub y Galah en un commit fijo y el servicio `ollama-init` descarga el modelo; no hay que clonar nada más ni instalar Ollama.
+
+Si las subredes 172.25.0.0/24 o 172.26.0.0/24 ya se usan en vuestro equipo, el despliegue fallará al crear las redes: comprobadlo con `docker network ls` y `ip route`.
 
 ## 4. Configuración
 
@@ -97,6 +107,14 @@ Este comando construye las imágenes que lo necesitan y arranca los servicios en
 La primera ejecución puede tardar más tiempo debido a la descarga de imágenes y dependencias.
 
 ### 6.2. Comprobar el estado de los servicios
+
+Comprobación automática de contenedores, puertos, modelo y logs:
+
+```bash
+./check.sh
+```
+
+Comprobación manual:
 
 ```bash
 docker compose ps
