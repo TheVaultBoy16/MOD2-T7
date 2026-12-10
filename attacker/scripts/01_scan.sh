@@ -9,13 +9,13 @@ TS=$(date +%Y%m%d_%H%M%S)
 OUT="/results/scan_${TS}"
 mkdir -p "$OUT"
 
-echo "[*] Descubrimiento de equipos"
+echo "[1/3] Descubrimiento de equipos (unos segundos)"
 nmap -sn "$DMZ" --exclude "$EXCLUDE" -oA "$OUT/01_discovery"
 
-echo "[*] Escaneo de puertos TCP (top 1000) con versiones y scripts por defecto"
-nmap -sS -sV -sC -T4 "$DMZ" --exclude "$EXCLUDE" -oA "$OUT/02_services"
+echo "[2/3] Servicios y versiones en los 1000 puertos más comunes (~1 min)"
+nmap -sS -sV -sC -T4 --stats-every 15s "$DMZ" --exclude "$EXCLUDE" -oA "$OUT/02_services"
 
-echo "[*] Escaneo completo de puertos"
-nmap -sS -p- -T4 "$DMZ" --exclude "$EXCLUDE" -oA "$OUT/03_allports"
+echo "[3/3] Todos los puertos TCP, 1-65535 (1-3 min)"
+nmap -sS -p- -T4 --stats-every 15s "$DMZ" --exclude "$EXCLUDE" -oA "$OUT/03_allports"
 
 echo "[+] Resultados en $OUT"
