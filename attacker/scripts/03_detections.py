@@ -13,11 +13,16 @@ import argparse, glob, json, os, re
 from collections import Counter, defaultdict
 from datetime import datetime
 
+from report_lib import Doc
+
 ATTACKER = "172.25.0.100"
-OPENCANARY_TYPES = {  # logtypes de OpenCanary (opencanary/logger.py)
-    2000: "ftp_login", 3000: "http_get", 3001: "http_post_login", 4000: "ssh_connect",
-    4001: "ssh_version", 4002: "ssh_login", 6001: "telnet_login", 8001: "mysql_login",
-    9418: "git", 17001: "redis_cmd", 27017: "mongodb",
+OPENCANARY_TYPES = {  # opencanary/logger.py
+    1000: "arranque", 1001: "mensaje", 2000: "FTP: intento de login", 2001: "FTP: inicio de autenticación",
+    3000: "HTTP: GET", 3001: "HTTP: intento de login", 3002: "HTTP: método no implementado", 3003: "HTTP: redirección",
+    4000: "SSH: conexión", 4001: "SSH: versión del cliente", 4002: "SSH: intento de login",
+    5001: "escaneo: SYN", 5002: "escaneo: detección de SO", 5003: "escaneo: NULL", 5004: "escaneo: XMAS", 5005: "escaneo: FIN",
+    6001: "Telnet: intento de login", 6002: "Telnet: conexión", 8001: "MySQL: intento de login",
+    9003: "MySQL: conexión", 16001: "Git: clone", 17001: "Redis: orden", 20001: "MongoDB: intento de login",
 }
 
 
@@ -96,7 +101,7 @@ def collect(logs="/logs", src=ATTACKER, since=None):
             inp = ev.get("Command") or (f'{ev.get("HTTPMethod")} {ev.get("RequestURI")}' if proto == "HTTP" else None)
             host = ev.get("HostHTTPRequest", "")
             port = (host.rsplit(":", 1)[-1] if ":" in host else "80") if proto == "HTTP" else "22"
-            add(res["beelzebub"], w, port, f'{proto}:{ev.get("Msg")}', cred, inp)
+            add(res["beelzebub"], w, port, ev.get("Msg") or proto, cred, inp)
 
     for e in lines(f"{a.logs}/galah/*.json"):
         w = ts(e.get("eventTime"))
@@ -107,14 +112,33 @@ def collect(logs="/logs", src=ATTACKER, since=None):
     return res
 
 
-def table(res):
-    out = ["| Honeypot | Eventos | Puertos tocados | Credenciales distintas | Órdenes/peticiones distintas | Primer evento (UTC) | Último evento (UTC) |",
-           "|---|---:|---|---:|---:|---|---|"]
-    for hp in ("cowrie", "opencanary", "beelzebub", "galah"):
+HONEYPOTS = ("cowrie", "opencanary", "beelzebub", "galah")
+HEADERS = ["Honeypot", "Eventos", "Puertos", "Credenc.", "Órdenes/peticiones", "Primero (UTC)", "Último (UTC)"]
+
+
+def summary_rows(res):
+    rows = []
+    for hp in HONEYPOTS:
         r = res.get(hp, new())
         ports = ", ".join(sorted(r["ports"], key=lambda p: int(p) if p.isdigit() else 0)) or "—"
-        out.append(f'| {hp} | {r["events"]} | {ports} | {len(r["creds"])} | {len(r["inputs"])} | {r["first"] or "—"} | {r["last"] or "—"} |')
-    return "\n".join(out)
+        rows.append([hp, r["events"], ports, len(r["creds"]), len(r["inputs"]),
+                     r["first"] or "—", r["last"] or "—"])
+    return rows
+
+
+def add_details(doc, res, top=8):
+    """Detalle por honeypot: tipos de evento, credenciales y órdenes/peticiones más repetidas."""
+    for hp in HONEYPOTS:
+        r = res.get(hp)
+        if not r or not r["events"]:
+            continue
+        doc.h(hp, 3)
+        items = ["Tipos de evento: " + ", ".join(f"{k} ({v})" for k, v in r["types"].most_common(top))]
+        if r["creds"]:
+            items.append("Credenciales: " + ", ".join(f"{k} ({v})" for k, v in r["creds"].most_common(top)))
+        if r["inputs"]:
+            items.append("Órdenes/peticiones: " + ", ".join(f"{k} ({v})" for k, v in r["inputs"].most_common(top)))
+        doc.bullets(items)
 
 
 def main():
@@ -126,15 +150,12 @@ def main():
     since = datetime.fromisoformat(a.since) if a.since else None
     res = collect(a.logs, a.src, since)
 
-    print(f"Eventos registrados desde {a.src}" + (f" desde {since}" if since else "") + "\n")
-    print(table(res))
-
-    for hp, r in res.items():
-        print(f"\n## {hp}\n- Tipos de evento: " + ", ".join(f"{k} ({v})" for k, v in r["types"].most_common()))
-        if r["creds"]:
-            print("- Credenciales: " + ", ".join(f"{k} ({v})" for k, v in r["creds"].most_common(10)))
-        if r["inputs"]:
-            print("- Órdenes/peticiones: " + ", ".join(f"{k!r} ({v})" for k, v in r["inputs"].most_common(10)))
+    doc = Doc()
+    doc.h("Qué ha registrado cada honeypot", 1)
+    doc.p(f"Eventos desde la IP del atacante {a.src}" + (f", desde {since} UTC" if since else "") + ".")
+    doc.table(HEADERS, summary_rows(res))
+    add_details(doc, res)
+    print(doc.terminal())
 
     os.makedirs("/results", exist_ok=True)
     out = {hp: {**{k: v for k, v in r.items() if k in ("events",)},
@@ -144,7 +165,7 @@ def main():
     path = f'/results/detections_{datetime.now():%Y%m%d_%H%M%S}.json'
     with open(path, "w") as f:
         json.dump(out, f, indent=2, ensure_ascii=False)
-    print(f"\n[+] Detalle en {path}")
+    print(f"  Detalle completo en {path}")
 
 
 if __name__ == "__main__":
