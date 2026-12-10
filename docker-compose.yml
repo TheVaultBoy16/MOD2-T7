@@ -185,10 +185,10 @@ services:
         COPY . .
         # Galah corta cada respuesta a los 10 s (WriteTimeout fijo en el código). Con el
         # LLM en CPU una respuesta tarda 15-30 s, así que el cliente recibía la conexión
-        # cerrada. Se amplía a 120 s para el laboratorio (ver memoria: la latencia del
+        # cerrada. Se amplía a 300 s para el laboratorio (con CPU hacen falta) (ver memoria: la latencia del
         # LLM es en sí una huella del honeypot).
-        RUN sed -i 's/WriteTimeout: 10 \* time.Second/WriteTimeout: 120 * time.Second/' internal/server/server.go \
-            && grep -q 'WriteTimeout: 120' internal/server/server.go
+        RUN sed -i 's/WriteTimeout: 10 \* time.Second/WriteTimeout: 300 * time.Second/' internal/server/server.go \
+            && grep -q 'WriteTimeout: 300' internal/server/server.go
         RUN go mod download && go build -o /out/galah ./cmd/galah
 
         # debian:bookworm-slim

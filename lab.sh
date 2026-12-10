@@ -190,7 +190,8 @@ need_lab() {
 in_attacker() {
   local color=0 cols=110
   [ -t 1 ] && { color=1; cols=$(tput cols 2>/dev/null || echo 110); }
-  $DC exec -T -e COLOR="$color" -e COLUMNS="$cols" attacker "$@"
+  local tmax=120; [ "$GPU" = cpu ] && tmax=300
+  $DC exec -T -e COLOR="$color" -e COLUMNS="$cols" -e INTERACT_TIMEOUT="$tmax" attacker "$@"
 }
 
 # --------------------------------------------------------------- 1 requisitos
@@ -278,6 +279,16 @@ vaciar_cache_galah() {
   ok "caché de Galah vaciada"
 }
 
+# Carga el modelo en memoria antes de medir, para que la primera prueba no pague la carga
+precargar_modelo() {
+  echo "  Cargando el modelo en memoria (con CPU puede tardar un par de minutos)..."
+  if $DC exec -T ollama ollama run ibertex-llm "ok" >/dev/null 2>&1 </dev/null; then
+    ok "modelo cargado"
+  else
+    warn "no se pudo precargar el modelo; la primera prueba tardará más"
+  fi
+}
+
 interactuar() {
   title "Batería de interacciones (misma prueba contra cada honeypot)"
   need_lab || return 1
@@ -286,6 +297,7 @@ interactuar() {
     read -rp "  ¿Vaciar la caché de Galah para medir el LLM y no la caché? [S/n]: " c
   fi
   [[ "${c:-s}" =~ ^[sS] ]] && vaciar_cache_galah
+  precargar_modelo
   echo "10 órdenes SSH contra Cowrie y Beelzebub y 6 rutas HTTP contra OpenCanary, Beelzebub y Galah."
   echo "Las respuestas del LLM tardan; puede llevar varios minutos."
   in_attacker /opt/ibertex/02_interact.sh
@@ -376,6 +388,7 @@ variabilidad() {
   for i in $(seq 1 "$n"); do
     title "Ejecución $i de $n"
     vaciar_cache_galah
+    precargar_modelo
     in_attacker /opt/ibertex/02_interact.sh || return 1
     sleep 1   # nombres de carpeta distintos (llevan la hora con segundos)
   done
