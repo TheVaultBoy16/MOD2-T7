@@ -27,7 +27,7 @@ progress() { N=$((N + 1)); printf '  [%2d/%d] %-10s %-4s %-34s ' "$N" "$TOTAL" "
 result()   { printf '%6.1f s  %s\n' "$1" "$2"; }
 snippet()  { printf '%s' "$1" | tr -s '\r\n\t' '   ' | cut -c1-40; }
 
-echo "  $TOTAL pruebas. Las de Beelzebub (SSH) y Galah (HTTP) las responde el LLM: 5-30 s cada una."
+echo "  $TOTAL pruebas. Las de Beelzebub (SSH) y Galah (HTTP) las responde el LLM: ~1 s con GPU, 5-60 s con CPU."
 echo
 
 for t in "${SSH_TARGETS[@]}"; do
@@ -35,13 +35,15 @@ for t in "${SSH_TARGETS[@]}"; do
   for c in "${CMDS[@]}"; do
     progress "$name" ssh "$c"
     start=$(date +%s.%N)
-    resp=$(timeout 60 sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    resp=$(timeout 120 sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
            -o LogLevel=ERROR -o ConnectTimeout=10 -p "$port" "root@$ip" "$c" </dev/null 2>&1)
     rc=$?
     end=$(date +%s.%N)
     secs=$(python3 -c "print(round($end-$start,3))")
-    if   [ $rc -eq 124 ];       then st="TIMEOUT (60 s)"
+    if   [ $rc -eq 124 ];       then st="TIMEOUT (120 s)"
     elif [ -z "${resp//[[:space:]]/}" ]; then st="respuesta vacía"
+    elif [ $rc -ne 0 ] && [ $rc -ne 1 ] && [ $rc -ne 127 ]; then
+      st="ERROR: $(printf '%s' "$resp" | tr -s '\r\n' '  ' | rev | cut -c1-55 | rev)"
     else st="$(snippet "$resp")"; fi
     result "$secs" "$st"
     jq -nc --arg hp "$name" --arg cmd "$c" --arg out "$resp" --argjson rc "$rc" --argjson t "$secs" \

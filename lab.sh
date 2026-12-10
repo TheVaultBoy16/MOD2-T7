@@ -25,13 +25,24 @@ title() { printf "\n${B}${C}== %s ==${N}\n" "$1"; }
 pause() { [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ] && read -rp $'\nPulsa Enter para volver al menú...' _; }
 ts()    { date +%Y%m%d_%H%M%S; }
 
+# GPU: LAB_GPU=auto (por defecto) la usa si Docker tiene el runtime de NVIDIA;
+# LAB_GPU=0 fuerza CPU; LAB_GPU=1 la exige.
+gpu_available() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; }
 DC="docker compose"
+case "${LAB_GPU:-auto}" in
+  1)    DC="docker compose -f docker-compose.yml -f docker-compose.gpu.yml" ;;
+  auto) gpu_available && DC="docker compose -f docker-compose.yml -f docker-compose.gpu.yml" ;;
+esac
+using_gpu() { [[ "$DC" == *gpu* ]]; }
+HONEYPOTS=(cowrie opencanary beelzebub galah)
 SSH_PASS="Ibertex2026"   # la aceptan Cowrie y Beelzebub (Cowrie rechaza root/root)
 
 running() { [ "$($DC ps --format '{{.State}}' "$1" 2>/dev/null)" = "running" ]; }
 need_lab() {
-  if ! running attacker; then
-    fail "El laboratorio no está levantado. Usa primero la opción «Desplegar»."
+  local s down=""
+  for s in attacker ollama "${HONEYPOTS[@]}"; do running "$s" || down="$down $s"; done
+  if [ -n "$down" ]; then
+    fail "No están en marcha:$down. Usa primero la opción «Desplegar»."
     return 1
   fi
 }
@@ -57,6 +68,11 @@ requisitos() {
 
   local mem; mem=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo 2>/dev/null)
   if [ "${mem:-0}" -ge 8 ]; then ok "RAM: ${mem} GB"; else warn "RAM: ${mem:-?} GB (se recomiendan 8 GB; el LLM irá lento o fallará)"; fi
+
+  if using_gpu; then ok "GPU NVIDIA disponible: Ollama usará la GPU"
+  elif command -v nvidia-smi >/dev/null 2>&1; then
+    warn "hay GPU NVIDIA pero Docker no puede usarla (falta nvidia-container-toolkit): el LLM irá por CPU, más lento"
+  else ok "sin GPU NVIDIA: el LLM irá por CPU (más lento, pero funciona)"; fi
 
   local disk; disk=$(df -Pk . | awk 'NR==2 {printf "%d", $4/1024/1024}')
   if [ "${disk:-0}" -ge 10 ]; then ok "disco libre: ${disk} GB"; else warn "disco libre: ${disk:-?} GB (se recomiendan 10 GB)"; fi
@@ -236,12 +252,13 @@ menu() {
   while true; do
     clear 2>/dev/null || true
     local st="${R}parado${N}"; running attacker && st="${G}en marcha${N}"
+    local hw="CPU"; using_gpu && hw="GPU NVIDIA"
     cat <<EOF
 ${B}${C}
   ╔══════════════════════════════════════════════════════════╗
   ║   Ibertex · T7 Honeypots y deception con IA              ║
   ╚══════════════════════════════════════════════════════════╝${N}
-  Estado del laboratorio: ${st}
+  Estado del laboratorio: ${st}    ·    LLM en: ${hw}
 
   ${B}Laboratorio${N}
    1) Comprobar requisitos del equipo
