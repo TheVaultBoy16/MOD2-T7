@@ -5,7 +5,7 @@
 #  Uso interactivo:      ./lab.sh
 #  Uso directo:          ./lab.sh <orden>
 #     requisitos | desplegar | comprobar | escanear | interactuar | detecciones
-#     recursos | informe | demo | exportar | parar | reset | ayuda
+#     recursos | informe | variabilidad | demo | exportar | parar | reset | ayuda
 #
 #  Solo necesita Docker y Docker Compose v2 (todo lo demás corre en contenedores).
 # =============================================================================
@@ -361,10 +361,22 @@ logs_vivo() {
   trap - INT
 }
 
-# --------------------------------------------------------------- 11 agente IA
-agente() {
-  title "Agente de IA de pentesting (nivel de excelencia)"
-  warn "En desarrollo: todavía no está integrado en el laboratorio."
+# ------------------------------------------------------------ 11 variabilidad
+variabilidad() {
+  title "Variabilidad del LLM: misma batería varias veces"
+  need_lab || return 1
+  local n=${VAR_RUNS:-3} i
+  if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ]; then
+    read -rp "  ¿Cuántas ejecuciones? [3]: " n; n=${n:-3}
+  fi
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 2 ] || { fail "hacen falta al menos 2 ejecuciones"; return 1; }
+  for i in $(seq 1 "$n"); do
+    title "Ejecución $i de $n"
+    vaciar_cache_galah
+    in_attacker /opt/ibertex/02_interact.sh || return 1
+    sleep 1   # nombres de carpeta distintos (llevan la hora con segundos)
+  done
+  in_attacker python3 /opt/ibertex/05_variability.py --last "$n"
 }
 
 # ------------------------------------------------------------------ 12 demo
@@ -432,7 +444,7 @@ ${B}${C}
    8) Generar informe de resultados
    9) Sesión manual (SSH, Telnet, HTTP)
   10) Ver logs en vivo
-  11) Agente de IA de pentesting  ${Y}(en desarrollo)${N}
+  11) Variabilidad del LLM (repite la batería y compara)
 
   ${B}Todo de una vez${N}
   12) Demostración completa (3 → 7 → 4 → 5 → 6 → 8)
@@ -448,7 +460,7 @@ EOF
       1) requisitos; pause ;;  2) desplegar; pause ;;   3) comprobar; pause ;;
       4) escanear; pause ;;    5) interactuar; pause ;; 6) detecciones; pause ;;
       7) recursos; pause ;;    8) informe; pause ;;     9) sesion ;;
-      10) logs_vivo ;;         11) agente; pause ;;     12) demo; pause ;;
+      10) logs_vivo ;;         11) variabilidad; pause ;; 12) demo; pause ;;
       13) exportar; pause ;;   14) parar; pause ;;      15) reset_all; pause ;;
       0|q|Q) exit 0 ;;
     esac
@@ -465,6 +477,7 @@ case "${1:-}" in
   detecciones) detecciones ;;
   recursos)    recursos ;;
   informe)     informe ;;
+  variabilidad) variabilidad ;;
   demo)        demo ;;
   exportar)    exportar ;;
   parar)       parar ;;
