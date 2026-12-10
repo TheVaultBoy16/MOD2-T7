@@ -35,7 +35,12 @@ need_lab() {
     return 1
   fi
 }
-in_attacker() { $DC exec -T attacker "$@"; }
+# COLOR y COLUMNS: los scripts del atacante ajustan colores y ancho de tablas a esta terminal
+in_attacker() {
+  local color=0 cols=110
+  [ -t 1 ] && { color=1; cols=$(tput cols 2>/dev/null || echo 110); }
+  $DC exec -T -e COLOR="$color" -e COLUMNS="$cols" attacker "$@"
+}
 
 # --------------------------------------------------------------- 1 requisitos
 requisitos() {

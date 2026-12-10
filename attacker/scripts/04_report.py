@@ -13,6 +13,8 @@ Uso: docker compose exec attacker python3 /opt/ibertex/04_report.py
 import glob, importlib.util, json, os, statistics, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
+from report_lib import Doc
+
 R = os.environ.get("RESULTS_DIR", "/results")
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("det", os.path.join(HERE, "03_detections.py"))
@@ -27,17 +29,14 @@ def latest(pattern):
     return items[-1] if items else None
 
 
-def scan_section():
+def scan_section(doc):
+    doc.h("1. Lo que ve el atacante (nmap)")
     d = latest("scan_*")
     if not d:
-        return "_No hay escaneos. Ejecutad la opción de escaneo del menú._\n", None
+        doc.p("No hay escaneos. Ejecutad la opción de escaneo del menú.")
+        return None
+    doc.p(f"Escaneo: `{os.path.basename(d)}`")
     rows, allports = [], {}
-    f_all = os.path.join(d, "03_allports.xml")
-    if os.path.exists(f_all):
-        for h in ET.parse(f_all).getroot().iter("host"):
-            ip = h.find("address").get("addr")
-            allports[ip] = sorted(int(p.get("portid")) for p in h.iter("port")
-                                  if p.find("state").get("state") == "open")
     f_srv = os.path.join(d, "02_services.xml")
     if os.path.exists(f_srv):
         for h in ET.parse(f_srv).getroot().iter("host"):
@@ -46,94 +45,98 @@ def scan_section():
                 if p.find("state").get("state") != "open":
                     continue
                 s = p.find("service")
-                ver = " ".join(filter(None, [s.get("product"), s.get("version"), s.get("extrainfo")])) if s is not None else ""
-                rows.append(f'| {NAMES.get(ip, ip)} | {ip} | {p.get("portid")}/{p.get("protocol")} | {s.get("name") if s is not None else ""} | {ver} |')
-    txt = f"Escaneo: `{os.path.basename(d)}`\n\n| Honeypot | IP | Puerto | Servicio | Versión anunciada |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n"
-    if allports:
-        txt += "\nPuertos abiertos en el escaneo completo (-p-):\n\n" + "\n".join(
-            f"- {NAMES.get(ip, ip)} ({ip}): {', '.join(map(str, ps))}" for ip, ps in sorted(allports.items())) + "\n"
-    # instante de inicio del escaneo, para filtrar las detecciones
-    since = None
+                ver = " ".join(filter(None, [s.get("product"), s.get("version")])) if s is not None else ""
+                rows.append([NAMES.get(ip, ip), ip, f'{p.get("portid")}/{p.get("protocol")}',
+                             s.get("name") if s is not None else "", ver])
+    doc.table(["Honeypot", "IP", "Puerto", "Servicio", "Versión anunciada"], rows)
+    f_all = os.path.join(d, "03_allports.xml")
+    if os.path.exists(f_all):
+        for h in ET.parse(f_all).getroot().iter("host"):
+            ip = h.find("address").get("addr")
+            allports[ip] = sorted(int(p.get("portid")) for p in h.iter("port")
+                                  if p.find("state").get("state") == "open")
+        doc.p("Puertos abiertos en el escaneo completo (1-65535):")
+        doc.bullets(f"{NAMES.get(ip, ip)} ({ip}): {', '.join(map(str, ps))}" for ip, ps in sorted(allports.items()))
     try:
         start = int(ET.parse(os.path.join(d, "01_discovery.xml")).getroot().get("start"))
-        since = datetime.fromtimestamp(start, timezone.utc).replace(tzinfo=None)
+        return datetime.fromtimestamp(start, timezone.utc).replace(tzinfo=None)
     except Exception:
-        pass
-    return txt, since
+        return None
 
 
-def interact_section():
+def detections_section(doc, since):
+    doc.h("2. Lo que registra cada honeypot")
+    res = det.collect(os.environ.get("LOGS_DIR", "/logs"), det.ATTACKER, since)
+    doc.p(f"Eventos desde la IP del atacante ({det.ATTACKER})"
+          + (f" desde {since} UTC, inicio del último escaneo." if since else "."))
+    doc.table(det.HEADERS, det.summary_rows(res))
+    det.add_details(doc, res, top=6)
+
+
+def interact_section(doc):
+    doc.h("3. Comparación de interacciones (realismo y coste)")
     d = latest("interact_*")
     if not d:
-        return "_No hay interacciones. Ejecutad la batería de interacciones del menú._\n"
+        doc.p("No hay interacciones. Ejecutad la batería de interacciones del menú.")
+        return
     data = []
     for f in ("ssh.jsonl", "http.jsonl"):
         p = os.path.join(d, f)
         if os.path.exists(p):
             with open(p) as fh:
                 data += [json.loads(l) for l in fh if l.strip()]
-    out = [f"Batería: `{os.path.basename(d)}`\n",
-           "| Honeypot | Protocolo | Pruebas | Latencia mediana (s) | Latencia máx. (s) | Respuestas vacías | Respuestas genéricas/error |",
-           "|---|---|---:|---:|---:|---:|---:|"]
+    doc.p(f"Batería: `{os.path.basename(d)}`. Misma prueba contra cada honeypot.")
     groups = {}
     for r in data:
         groups.setdefault((r["honeypot"], r["proto"]), []).append(r)
+    rows = []
     for (hp, proto), rs in sorted(groups.items()):
         lat = [r["seconds"] for r in rs]
         empty = sum(1 for r in rs if not (r.get("output") or "").strip())
         generic = sum(1 for r in rs if any(g in (r.get("output") or "").lower() for g in GENERIC))
-        out.append(f"| {hp} | {proto} | {len(rs)} | {statistics.median(lat):.2f} | {max(lat):.2f} | {empty} | {generic} |")
-    # coherencia: ¿el hostname coincide con lo que dice uname -a?
-    out.append("\nCoherencia del sistema simulado (SSH):\n")
+        timeouts = sum(1 for r in rs if r.get("exit_code") == 124 or r.get("status") == "000")
+        rows.append([hp, proto.upper(), len(rs), f"{statistics.median(lat):.1f}", f"{max(lat):.1f}",
+                     empty, generic, timeouts])
+    doc.table(["Honeypot", "Proto", "Pruebas", "Mediana (s)", "Máx. (s)", "Vacías", "Genéricas", "Sin respuesta"], rows)
+    items = []
     for hp in sorted({r["honeypot"] for r in data if r["proto"] == "ssh"}):
         by = {r["input"]: (r.get("output") or "").strip() for r in data if r["honeypot"] == hp and r["proto"] == "ssh"}
         host = by.get("hostname", "").splitlines()[0] if by.get("hostname") else ""
         ok = bool(host) and host in by.get("uname -a", "")
-        out.append(f"- {hp}: hostname=`{host or '—'}`; aparece en `uname -a`: {'sí' if ok else 'no'}")
-    out.append("\nLas respuestas completas están en `ssh.jsonl` y `http.jsonl` para revisarlas a mano (alucinaciones, fugas del prompt).")
-    return "\n".join(out) + "\n"
+        items.append(f"{hp}: hostname `{host or '—'}`, {'coincide' if ok else 'NO coincide'} con `uname -a`")
+    if items:
+        doc.p("Coherencia del sistema simulado por SSH:")
+        doc.bullets(items)
+    doc.p("Las respuestas completas están en ssh.jsonl y http.jsonl: revisadlas a mano para anotar alucinaciones y fugas del prompt.")
 
 
-def stats_section():
+def stats_section(doc):
+    doc.h("4. Recursos")
     f = latest("stats_*.json")
     if not f:
-        return "_No hay instantánea de recursos._\n"
+        doc.p("No hay instantánea de recursos. Ejecutad la opción de recursos del menú.")
+        return
     with open(f) as fh:
         rows = [json.loads(l) for l in fh if l.strip()]
-    out = [f"Instantánea: `{os.path.basename(f)}`\n", "| Contenedor | CPU | Memoria |", "|---|---:|---:|"]
-    for r in sorted(rows, key=lambda r: r.get("Name", "")):
-        out.append(f'| {r.get("Name")} | {r.get("CPUPerc")} | {r.get("MemUsage")} |')
-    return "\n".join(out) + "\n"
+    doc.p(f"Instantánea: `{os.path.basename(f)}`")
+    doc.table(["Contenedor", "CPU", "Memoria"],
+              [[r.get("Name"), r.get("CPUPerc"), r.get("MemUsage")] for r in sorted(rows, key=lambda r: r.get("Name", ""))])
 
 
 def main():
-    scan, since = scan_section()
-    res = det.collect(os.environ.get("LOGS_DIR", "/logs"), det.ATTACKER, since)
     ts = datetime.now()
-    md = f"""# Informe del laboratorio · Ibertex T7
-
-Generado: {ts:%Y-%m-%d %H:%M:%S}
-
-## 1. Lo que ve el atacante (nmap)
-
-{scan}
-## 2. Lo que registra cada honeypot
-
-Eventos desde la IP del atacante ({det.ATTACKER}){f" desde {since} UTC (inicio del último escaneo)" if since else ""}.
-
-{det.table(res)}
-
-## 3. Comparación de interacciones (realismo y coste)
-
-{interact_section()}
-## 4. Recursos
-
-{stats_section()}"""
+    doc = Doc()
+    doc.h("Informe del laboratorio · Ibertex T7", 1)
+    doc.p(f"Generado: {ts:%Y-%m-%d %H:%M:%S}")
+    since = scan_section(doc)
+    detections_section(doc, since)
+    interact_section(doc)
+    stats_section(doc)
     path = os.path.join(R, f"informe_{ts:%Y%m%d_%H%M%S}.md")
     with open(path, "w") as f:
-        f.write(md)
-    print(md)
-    print(f"[+] Informe guardado en {path}")
+        f.write(doc.markdown())
+    print(doc.terminal())
+    print(f"  Informe en Markdown (para la memoria): {path.replace('/results', 'results')}")
 
 
 if __name__ == "__main__":
