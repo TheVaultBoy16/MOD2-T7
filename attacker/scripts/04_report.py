@@ -25,7 +25,9 @@ GENERIC = ("command not found", "not found", "permission denied", "no such file"
 
 
 def latest(pattern):
-    items = sorted(glob.glob(os.path.join(R, pattern)))
+    # Por fecha de modificación, no por nombre: los nombres antiguos con hora local
+    # pueden ordenarse después de los nuevos con hora UTC.
+    items = sorted(glob.glob(os.path.join(R, pattern)), key=os.path.getmtime)
     return items[-1] if items else None
 
 
