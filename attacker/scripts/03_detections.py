@@ -61,17 +61,15 @@ def add(r, when, port=None, kind=None, cred=None, inp=None):
         r["last"] = max(filter(None, [r["last"], when]))
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--logs", default="/logs")
-    ap.add_argument("--since", help='solo eventos desde esta fecha UTC, "AAAA-MM-DD HH:MM"')
-    ap.add_argument("--src", default=ATTACKER)
-    a = ap.parse_args()
-    since = datetime.fromisoformat(a.since) if a.since else None
+def collect(logs="/logs", src=ATTACKER, since=None):
+    """Devuelve {honeypot: resumen} con lo registrado desde la IP src (desde la fecha since)."""
+    class A:  # mismo nombre de atributos que usaba main()
+        pass
+    a = A(); a.logs, a.src = logs, src
     res = defaultdict(new)
 
-    def keep(src, when):
-        return src == a.src and (since is None or (when and when >= since))
+    def keep(src_ip, when):
+        return src_ip == a.src and (since is None or (when and when >= since))
 
     for e in lines(f"{a.logs}/cowrie/cowrie.json*"):
         w = ts(e.get("timestamp"))
@@ -106,14 +104,30 @@ def main():
             req = e.get("httpRequest") or {}
             add(res["galah"], w, e.get("port"), e.get("msg"), None,
                 f'{req.get("method")} {req.get("request")}')
+    return res
 
-    print(f"Eventos registrados desde {a.src}" + (f" desde {since}" if since else "") + "\n")
-    print("| Honeypot | Eventos | Puertos tocados | Credenciales distintas | Órdenes/peticiones distintas | Primer evento | Último evento |")
-    print("|---|---:|---|---:|---:|---|---|")
+
+def table(res):
+    out = ["| Honeypot | Eventos | Puertos tocados | Credenciales distintas | Órdenes/peticiones distintas | Primer evento (UTC) | Último evento (UTC) |",
+           "|---|---:|---|---:|---:|---|---|"]
     for hp in ("cowrie", "opencanary", "beelzebub", "galah"):
         r = res.get(hp, new())
         ports = ", ".join(sorted(r["ports"], key=lambda p: int(p) if p.isdigit() else 0)) or "—"
-        print(f'| {hp} | {r["events"]} | {ports} | {len(r["creds"])} | {len(r["inputs"])} | {r["first"] or "—"} | {r["last"] or "—"} |')
+        out.append(f'| {hp} | {r["events"]} | {ports} | {len(r["creds"])} | {len(r["inputs"])} | {r["first"] or "—"} | {r["last"] or "—"} |')
+    return "\n".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--logs", default="/logs")
+    ap.add_argument("--since", help='solo eventos desde esta fecha UTC, "AAAA-MM-DD HH:MM"')
+    ap.add_argument("--src", default=ATTACKER)
+    a = ap.parse_args()
+    since = datetime.fromisoformat(a.since) if a.since else None
+    res = collect(a.logs, a.src, since)
+
+    print(f"Eventos registrados desde {a.src}" + (f" desde {since}" if since else "") + "\n")
+    print(table(res))
 
     for hp, r in res.items():
         print(f"\n## {hp}\n- Tipos de evento: " + ", ".join(f"{k} ({v})" for k, v in r["types"].most_common()))
