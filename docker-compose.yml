@@ -27,6 +27,10 @@ services:
     <<: *hardening
     image: ollama/ollama:latest
     container_name: ibertex-ollama
+    environment:
+      # Mantener el modelo cargado en memoria: evita que la primera petición tras
+      # unos minutos de inactividad pague otra vez el tiempo de carga.
+      - OLLAMA_KEEP_ALIVE=24h
     volumes:
       - ollama-models:/root/.ollama
     networks:
@@ -127,6 +131,12 @@ services:
         FROM golang:1.22-bookworm AS build
         WORKDIR /src
         COPY . .
+        # Galah corta cada respuesta a los 10 s (WriteTimeout fijo en el código). Con el
+        # LLM en CPU una respuesta tarda 15-30 s, así que el cliente recibía la conexión
+        # cerrada. Se amplía a 120 s para el laboratorio (ver memoria: la latencia del
+        # LLM es en sí una huella del honeypot).
+        RUN sed -i 's/WriteTimeout: 10 \* time.Second/WriteTimeout: 120 * time.Second/' internal/server/server.go \
+            && grep -q 'WriteTimeout: 120' internal/server/server.go
         RUN go mod download && go build -o /out/galah ./cmd/galah
 
         FROM debian:bookworm-slim
@@ -154,8 +164,6 @@ services:
       - "${LLM_MODEL:-qwen2.5:3b}"
       - "--server-url"
       - "http://ollama:11434"
-      - "--interface"
-      - "0.0.0.0"
       - "--config-file"
       - "/galah/config/config-lab.yaml"
       - "--event-log-file"
