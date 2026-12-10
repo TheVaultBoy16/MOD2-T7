@@ -46,8 +46,10 @@ def scan_section(doc):
                     continue
                 s = p.find("service")
                 ver = " ".join(filter(None, [s.get("product"), s.get("version")])) if s is not None else ""
-                rows.append([NAMES.get(ip, ip), ip, f'{p.get("portid")}/{p.get("protocol")}',
-                             s.get("name") if s is not None else "", ver])
+                name = s.get("name") if s is not None else ""
+                if s is not None and s.get("tunnel"):
+                    name = f'{s.get("tunnel")}/{name}'
+                rows.append([NAMES.get(ip, ip), ip, f'{p.get("portid")}/{p.get("protocol")}', name, ver])
     doc.table(["Honeypot", "IP", "Puerto", "Servicio", "Versión anunciada"], rows)
     f_all = os.path.join(d, "03_allports.xml")
     if os.path.exists(f_all):
@@ -71,6 +73,13 @@ def detections_section(doc, since):
           + (f" desde {since} UTC, inicio del último escaneo." if since else "."))
     doc.table(det.HEADERS, det.summary_rows(res))
     det.add_details(doc, res, top=6)
+    g = res.get("galah")
+    if g and g["events"]:
+        failed = sum(v for k, v in g["types"].items() if k and "failed" in k)
+        total = sum(v for k, v in g["types"].items() if k and "Response" in k)
+        if total:
+            doc.p(f"Galah: {failed} de {total} respuestas fallidas ({100 * failed / total:.0f} %): "
+                  "el LLM devolvió algo que Galah no pudo interpretar y respondió con un error 500.")
 
 
 def interact_section(doc):
@@ -85,7 +94,8 @@ def interact_section(doc):
         if os.path.exists(p):
             with open(p) as fh:
                 data += [json.loads(l) for l in fh if l.strip()]
-    doc.p(f"Batería: `{os.path.basename(d)}`. Misma prueba contra cada honeypot.")
+    doc.p(f"Batería: `{os.path.basename(d)}`. Misma prueba contra cada honeypot. "
+          "Si la caché de Galah no se vació antes, sus tiempos de 0,0 s son respuestas cacheadas, no del LLM.")
     groups = {}
     for r in data:
         groups.setdefault((r["honeypot"], r["proto"]), []).append(r)
@@ -103,7 +113,10 @@ def interact_section(doc):
         by = {r["input"]: (r.get("output") or "").strip() for r in data if r["honeypot"] == hp and r["proto"] == "ssh"}
         host = by.get("hostname", "").splitlines()[0] if by.get("hostname") else ""
         ok = bool(host) and host in by.get("uname -a", "")
-        items.append(f"{hp}: hostname `{host or '—'}`, {'coincide' if ok else 'NO coincide'} con `uname -a`")
+        who = by.get("whoami", "").splitlines()[0] if by.get("whoami") else ""
+        items.append(f"{hp}: hostname `{host or '—'}` {'coincide' if ok else 'NO coincide'} con `uname -a`; "
+                     f"login como `root`, `whoami` responde `{who or '—'}`"
+                     + (" (incoherente)" if who and who != "root" else ""))
     if items:
         doc.p("Coherencia del sistema simulado por SSH:")
         doc.bullets(items)

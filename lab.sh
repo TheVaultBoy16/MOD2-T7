@@ -254,9 +254,24 @@ escanear() {
 }
 
 # ------------------------------------------------------------- 5 interactuar
+# Galah guarda cada respuesta 24 h (clave: puerto + URL). Para medir al LLM y no a
+# la caché, se vacía antes de la batería: se para Galah, se borra cache.db y se arranca.
+vaciar_cache_galah() {
+  $DC stop galah >/dev/null 2>&1
+  docker run --rm -v "$PWD/logs/galah":/g busybox:1.36 rm -f /g/cache.db
+  $DC start galah >/dev/null 2>&1
+  sleep 2
+  ok "caché de Galah vaciada"
+}
+
 interactuar() {
   title "Batería de interacciones (misma prueba contra cada honeypot)"
   need_lab || return 1
+  local c=s
+  if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ]; then
+    read -rp "  ¿Vaciar la caché de Galah para medir el LLM y no la caché? [S/n]: " c
+  fi
+  [[ "${c:-s}" =~ ^[sS] ]] && vaciar_cache_galah
   echo "10 órdenes SSH contra Cowrie y Beelzebub y 6 rutas HTTP contra OpenCanary, Beelzebub y Galah."
   echo "Las respuestas del LLM tardan; puede llevar varios minutos."
   in_attacker /opt/ibertex/02_interact.sh
@@ -264,7 +279,7 @@ interactuar() {
 
 # ------------------------------------------------------------- 6 detecciones
 detecciones() {
-  title "Qué ha registrado cada honeypot"
+  echo
   need_lab || return 1
   in_attacker python3 /opt/ibertex/03_detections.py
 }
@@ -284,7 +299,7 @@ recursos() {
 
 # ----------------------------------------------------------------- 8 informe
 informe() {
-  title "Informe de resultados"
+  echo
   need_lab || return 1
   in_attacker python3 /opt/ibertex/04_report.py
 }
