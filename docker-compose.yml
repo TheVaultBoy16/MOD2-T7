@@ -31,6 +31,8 @@ services:
       # Mantener el modelo cargado en memoria: evita que la primera petición tras
       # unos minutos de inactividad pague otra vez el tiempo de carga.
       - OLLAMA_KEEP_ALIVE=24h
+      # Dos peticiones a la vez: una respuesta lenta no deja en cola a las demás.
+      - OLLAMA_NUM_PARALLEL=2
     volumes:
       - ollama-models:/root/.ollama
     networks:
@@ -39,14 +41,17 @@ services:
       egress: {}   # solo para descargar el modelo
     # Sin "ports": solo lo ven los honeypots por la red interna "llm".
 
-  # Descarga el modelo una sola vez y termina.
+  # Descarga el modelo base y crea el modelo del laboratorio (ibertex-llm) con
+  # los límites de config/ollama/Modelfile. Termina al acabar.
   ollama-init:
     image: ollama/ollama:latest
     depends_on:
       - ollama
     environment:
       - OLLAMA_HOST=http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${LLM_MODEL:-qwen2.5:3b}"]
+    volumes:
+      - ./config/ollama/Modelfile:/Modelfile:ro
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull qwen2.5:3b && ollama create ibertex-llm -f /Modelfile"]
     networks:
       - llm
 
@@ -165,7 +170,7 @@ services:
       - "--provider"
       - "ollama"
       - "--model"
-      - "${LLM_MODEL:-qwen2.5:3b}"
+      - "ibertex-llm"
       - "--server-url"
       - "http://ollama:11434"
       - "--config-file"

@@ -1,0 +1,11 @@
+# Modelo del laboratorio: qwen2.5:3b con límites para que no se quede generando.
+# Lo crea el servicio ollama-init al desplegar ("ollama create ibertex-llm").
+FROM qwen2.5:3b
+
+# Máximo de tokens por respuesta. Sin límite, el modelo a veces entra en bucle
+# (p. ej. inventando líneas de /etc/passwd sin fin) y bloquea a Ollama.
+PARAMETER num_predict 768
+PARAMETER num_ctx 4096
+# Penaliza repetir texto, que es como empiezan esos bucles.
+PARAMETER repeat_penalty 1.15
+PARAMETER repeat_last_n 256

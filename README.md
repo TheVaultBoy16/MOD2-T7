@@ -91,7 +91,7 @@ Si las subredes 172.25.0.0/24 o 172.26.0.0/24 ya se usan en vuestro equipo, el d
 | `beelzebub/configurations/services/ssh-22.yaml` | SSH de Beelzebub atendido por el LLM (plugin `LLMHoneypot`) |
 | `beelzebub/configurations/services/http-80.yaml` | WordPress estático de Beelzebub |
 | `config/galah/config-lab.yaml` | Prompts y puertos de Galah adaptados a Ibertex |
-| `.env` (opcional, a partir de `.env.example`) | Modelo LLM (`LLM_MODEL`) |
+| `config/ollama/Modelfile` | Modelo del laboratorio `ibertex-llm`: `qwen2.5:3b` con límite de tokens por respuesta y penalización por repetición |
 
 ## 5. Estructura del proyecto
 
@@ -100,7 +100,6 @@ MOD2-T7/
 ├── lab.sh                # menú del laboratorio
 ├── check.sh              # comprobación automática
 ├── docker-compose.yml
-├── .env.example
 ├── config/
 │   ├── opencanary.conf
 │   └── galah/config-lab.yaml

@@ -34,8 +34,8 @@ galah-http      172.25.0.14 8080
 LIST
 
 echo "== Modelo LLM"
-docker compose exec -T ollama ollama list 2>/dev/null | grep -q "${LLM_MODEL:-qwen2.5:3b}" \
-  && ok "modelo ${LLM_MODEL:-qwen2.5:3b} descargado" || ko "modelo ${LLM_MODEL:-qwen2.5:3b} no encontrado"
+docker compose exec -T ollama ollama list 2>/dev/null </dev/null | grep -q "ibertex-llm" \
+  && ok "modelo ibertex-llm (qwen2.5:3b con límites) creado" || ko "modelo ibertex-llm no encontrado"
 
 echo "== Respuesta de Galah generada por el LLM"
 echo "  La primera respuesta carga el modelo en memoria: puede tardar hasta 2 min."

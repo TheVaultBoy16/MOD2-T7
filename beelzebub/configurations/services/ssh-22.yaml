@@ -13,7 +13,7 @@ passwordRegex: "^(root|admin|qwerty|123456|ibertex|Ibertex2026|postgres|jenkins)
 deadlineTimeoutSeconds: 600
 plugin:
   llmProvider: "ollama"
-  llmModel: "qwen2.5:3b"
+  llmModel: "ibertex-llm"   # qwen2.5:3b con límites (config/ollama/Modelfile)
   host: "http://ollama:11434/api/chat"
   # Contexto de Ibertex para que las respuestas sean coherentes con el escenario.
   prompt: >-
