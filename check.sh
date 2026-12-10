@@ -34,8 +34,26 @@ galah-http      172.25.0.14 8080
 LIST
 
 echo "== Modelo LLM"
-docker compose exec -T ollama ollama list 2>/dev/null </dev/null | grep -q "ibertex-llm" \
+models=$(docker compose exec -T ollama ollama list 2>/dev/null </dev/null)
+echo "$models" | grep -q "ibertex-llm" \
   && ok "modelo ibertex-llm (qwen2.5:3b con límites) creado" || ko "modelo ibertex-llm no encontrado"
+echo "$models" | grep -q "^qwen2.5:3b" \
+  && ko "sigue disponible qwen2.5:3b sin límites (redesplegad con ./lab.sh desplegar)" || ok "solo está disponible el modelo con límites"
+
+echo "== Configuración aplicada"
+# Cada contenedor lleva la huella de su configuración (etiqueta ibertex.config-hash);
+# si no coincide con la del repo, el contenedor arrancó con una configuración vieja.
+cfg_hash() { cat "$@" 2>/dev/null | sha256sum | cut -c1-12; }
+check_cfg() {
+  local name=$1 want=$2 got
+  got=$(docker inspect "$name" --format '{{index .Config.Labels "ibertex.config-hash"}}' 2>/dev/null)
+  if [ -z "$got" ]; then ok "$name (desplegado sin lab.sh: no se puede comprobar)"
+  elif [ "$got" = "$want" ]; then ok "$name usa la configuración actual"
+  else ko "$name arrancó con una configuración antigua: ./lab.sh desplegar"; fi
+}
+check_cfg ibertex-beelzebub "$(cfg_hash beelzebub/configurations/beelzebub.yaml beelzebub/configurations/services/*.yaml)"
+check_cfg ibertex-galah "$(cfg_hash config/galah/config-lab.yaml)"
+check_cfg ibertex-opencanary "$(cfg_hash config/opencanary.conf)"
 
 echo "== Respuesta de Galah generada por el LLM"
 echo "  La primera respuesta carga el modelo en memoria: puede tardar hasta 2 min."

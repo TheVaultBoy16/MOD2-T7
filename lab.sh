@@ -160,6 +160,14 @@ elegir_acelerador() {
   save_choice
 }
 
+# Huella de la configuración que se monta en cada contenedor. Compose no recrea un
+# contenedor cuando cambia un fichero montado; con esta etiqueta sí lo hace.
+cfg_hash() { cat "$@" 2>/dev/null | sha256sum | cut -c1-12; }
+CFG_HASH_BEELZEBUB=$(cfg_hash beelzebub/configurations/beelzebub.yaml beelzebub/configurations/services/*.yaml)
+CFG_HASH_GALAH=$(cfg_hash config/galah/config-lab.yaml)
+CFG_HASH_OPENCANARY=$(cfg_hash config/opencanary.conf)
+CFG_HASH_OLLAMA=$(cfg_hash config/ollama/Modelfile)
+export CFG_HASH_BEELZEBUB CFG_HASH_GALAH CFG_HASH_OPENCANARY CFG_HASH_OLLAMA
 HONEYPOTS=(cowrie opencanary beelzebub galah)
 SSH_PASS="Ibertex2026"   # la aceptan Cowrie y Beelzebub (Cowrie rechaza root/root)
 

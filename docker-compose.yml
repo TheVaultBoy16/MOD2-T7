@@ -45,13 +45,18 @@ services:
   # los límites de config/ollama/Modelfile. Termina al acabar.
   ollama-init:
     image: ollama/ollama:latest
+    labels:
+      # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
+      - "ibertex.config-hash=${CFG_HASH_OLLAMA:-}"
     depends_on:
       - ollama
     environment:
       - OLLAMA_HOST=http://ollama:11434
     volumes:
       - ./config/ollama/Modelfile:/Modelfile:ro
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull qwen2.5:3b && ollama create ibertex-llm -f /Modelfile"]
+    # Tras crear ibertex-llm se borra la etiqueta qwen2.5:3b (los datos se conservan porque
+    # ibertex-llm los usa): así ningún honeypot puede pedir el modelo sin límites.
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull qwen2.5:3b && ollama create ibertex-llm -f /Modelfile && ollama rm qwen2.5:3b"]
     networks:
       - llm
 
@@ -85,6 +90,9 @@ services:
       context: https://github.com/thinkst/opencanary.git#cc5cc9d1291d81f336128f8b2f36cbf957b3c5ee
       dockerfile: Dockerfile.stable
     image: ibertex-opencanary:stable
+    labels:
+      # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
+      - "ibertex.config-hash=${CFG_HASH_OPENCANARY:-}"
     container_name: ibertex-opencanary
     depends_on:
       init-perms:
@@ -110,6 +118,9 @@ services:
     build:
       context: https://github.com/mariocandela/beelzebub.git#a82ba73819c3f5e66705bae095ef4ade80981823
     image: ibertex-beelzebub:local
+    labels:
+      # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
+      - "ibertex.config-hash=${CFG_HASH_BEELZEBUB:-}"
     container_name: ibertex-beelzebub
     depends_on:
       ollama-init:
@@ -158,6 +169,9 @@ services:
         USER galah
         ENTRYPOINT ["/usr/local/bin/galah"]
     image: ibertex-galah:local
+    labels:
+      # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
+      - "ibertex.config-hash=${CFG_HASH_GALAH:-}"
     container_name: ibertex-galah
     depends_on:
       ollama-init:
