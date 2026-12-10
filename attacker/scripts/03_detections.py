@@ -97,7 +97,8 @@ def collect(logs="/logs", src=ATTACKER, since=None):
         w = ts(ev.get("DateTime"))
         if keep(ev.get("SourceIp"), w):
             proto = ev.get("Protocol", "")
-            cred = f'{ev.get("User")}:{ev.get("Password")}' if ev.get("User") else None
+            is_login = "login" in (ev.get("Msg") or "").lower()
+            cred = f'{ev.get("User")}:{ev.get("Password")}' if ev.get("User") and is_login else None
             inp = ev.get("Command") or (f'{ev.get("HTTPMethod")} {ev.get("RequestURI")}' if proto == "HTTP" else None)
             host = ev.get("HostHTTPRequest", "")
             port = (host.rsplit(":", 1)[-1] if ":" in host else "80") if proto == "HTTP" else "22"
