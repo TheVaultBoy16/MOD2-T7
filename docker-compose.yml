@@ -193,6 +193,7 @@ services:
     command: ["sleep", "infinity"]
     volumes:
       - ./results:/results
+      - ./logs:/logs:ro        # para 03_detections.py (solo lectura)
     networks:
       dmz:
         ipv4_address: 172.25.0.100
