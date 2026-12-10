@@ -37,9 +37,24 @@ echo "== Modelo LLM"
 docker compose exec -T ollama ollama list 2>/dev/null | grep -q "${LLM_MODEL:-qwen2.5:3b}" \
   && ok "modelo ${LLM_MODEL:-qwen2.5:3b} descargado" || ko "modelo ${LLM_MODEL:-qwen2.5:3b} no encontrado"
 
-echo "== Respuesta de Galah generada por el LLM (puede tardar)"
-docker compose exec -T attacker curl -s -m 120 -o /dev/null -w '%{http_code}' http://172.25.0.14:8080/ 2>/dev/null | grep -q '^[2-5]' \
-  && ok "Galah responde" || ko "Galah no responde"
+echo "== Respuesta de Galah generada por el LLM"
+echo "  La primera respuesta carga el modelo en memoria: puede tardar hasta 2 min."
+tmp=$(mktemp)
+docker compose exec -T attacker curl -s -m 120 -o /dev/null -w '%{http_code}' http://172.25.0.14:8080/ \
+  </dev/null >"$tmp" 2>/dev/null &
+pid=$!
+t0=$(date +%s)
+while kill -0 "$pid" 2>/dev/null; do
+  printf '\r  esperando a Galah... %3d s' "$(( $(date +%s) - t0 ))"
+  sleep 1
+done
+wait "$pid"
+secs=$(( $(date +%s) - t0 ))
+printf '\r%*s\r' 40 ''
+if grep -q '^[2-5]' "$tmp"; then ok "Galah responde (${secs} s)"; else ko "Galah no responde tras ${secs} s"; fi
+rm -f "$tmp"
+proc=$(docker compose exec -T ollama ollama ps 2>/dev/null </dev/null | grep -oE '[0-9]+%(/[0-9]+%)? (GPU|CPU|CPU/GPU)' | head -1)
+[ -n "$proc" ] && printf '  [INFO] el modelo se ejecuta en: %s\n' "$proc"
 
 echo "== Logs escritos en el anfitrión"
 for d in cowrie opencanary beelzebub galah; do
