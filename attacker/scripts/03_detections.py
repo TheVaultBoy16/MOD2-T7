@@ -114,6 +114,63 @@ def collect(logs="/logs", src=ATTACKER, since=None):
 
 
 HONEYPOTS = ("cowrie", "opencanary", "beelzebub", "galah")
+
+# Cebos de Cowrie (cowrie/customize_fs.py): el fichero con credenciales falsas y esas credenciales
+CEBO_FICHERO = "notas_backup.txt"
+CEBO_USUARIO, CEBO_CLAVE = "backup", "Ibx-Bkp-2026!"
+
+
+def alerts(logs="/logs", src=ATTACKER, since=None):
+    """Eventos que merecen una alerta: cebo leído, credenciales del cebo reutilizadas y firma de nmap."""
+    out = []
+
+    def ok(when):
+        return since is None or (when and when >= since)
+
+    for e in lines(f"{logs}/cowrie/cowrie.json*"):
+        w = ts(e.get("timestamp"))
+        if e.get("src_ip") != src or not ok(w):
+            continue
+        if e.get("eventid") == "cowrie.command.input" and CEBO_FICHERO in e.get("input", ""):
+            out.append([w, "cowrie", "CEBO LEÍDO", e["input"]])
+        if e.get("eventid", "").startswith("cowrie.login") and \
+                (e.get("username") == CEBO_USUARIO or e.get("password") == CEBO_CLAVE):
+            out.append([w, "cowrie", "CREDENCIAL DEL CEBO REUTILIZADA", f'{e.get("username")}:{e.get("password")}'])
+    for e in lines(f"{logs}/opencanary/*.log"):
+        w = ts(e.get("utc_time"))
+        ld = e.get("logdata") or {}
+        if e.get("src_host") == src and ok(w) and (ld.get("USERNAME") == CEBO_USUARIO or ld.get("PASSWORD") == CEBO_CLAVE):
+            out.append([w, "opencanary", "CREDENCIAL DEL CEBO REUTILIZADA", f'{ld.get("USERNAME")}:{ld.get("PASSWORD")} (puerto {e.get("dst_port")})'])
+    for e in lines(f"{logs}/beelzebub/*.log"):
+        ev = e.get("event") or {}
+        w = ts(ev.get("DateTime"))
+        if ev.get("SourceIp") != src or not ok(w):
+            continue
+        if ev.get("User") == CEBO_USUARIO or ev.get("Password") == CEBO_CLAVE:
+            out.append([w, "beelzebub", "CREDENCIAL DEL CEBO REUTILIZADA", f'{ev.get("User")}:{ev.get("Password")}'])
+        if "nmaplowercheck" in (ev.get("RequestURI") or ""):
+            out.append([w, "beelzebub", "ESCANEO NMAP (firma NSE)", ev.get("RequestURI")])
+    for e in lines(f"{logs}/galah/*.json"):
+        w = ts(e.get("eventTime"))
+        req = (e.get("httpRequest") or {}).get("request", "")
+        if e.get("srcIP") == src and ok(w) and "nmaplowercheck" in req:
+            out.append([w, "galah", "ESCANEO NMAP (firma NSE)", req])
+    # una línea por alerta distinta (Galah registra la misma petición dos veces)
+    seen, uniq = set(), []
+    for a in sorted(out, key=lambda a: a[0] or datetime.min):
+        key = (a[1], a[2], a[3])
+        if key not in seen:
+            seen.add(key)
+            uniq.append(a)
+    return uniq
+
+
+def add_alerts(doc, al):
+    doc.h("Alertas")
+    if al:
+        doc.table(["Hora (UTC)", "Honeypot", "Alerta", "Detalle"], al)
+    else:
+        doc.p("Sin alertas: nadie ha leído el cebo, reutilizado sus credenciales ni lanzado scripts web de nmap.")
 HEADERS = ["Honeypot", "Eventos", "Puertos", "Credenc.", "Órdenes/peticiones", "Primero (UTC)", "Último (UTC)"]
 
 
@@ -155,6 +212,7 @@ def main():
     doc.h("Qué ha registrado cada honeypot", 1)
     doc.p(f"Eventos desde la IP del atacante {a.src}" + (f", desde {since} UTC" if since else "") + ".")
     doc.table(HEADERS, summary_rows(res))
+    add_alerts(doc, alerts(a.logs, a.src, since))
     add_details(doc, res)
     print(doc.terminal())
 

@@ -79,6 +79,8 @@ El laboratorio solo depende de Docker; no hay que instalar nada más en el anfit
 
 El driver de la gráfica no se instala automáticamente (requiere reinicio y depende del equipo); si falta, `lab.sh` lo indica y sigue con CPU. La elección se guarda en `.lab.env` y se puede forzar con `LAB_GPU=cpu|nvidia|amd ./lab.sh`. Con tarjetas AMD que ROCm no soporta oficialmente, exportad `HSA_OVERRIDE_GFX_VERSION` (por ejemplo `10.3.0` para RDNA2).
 
+**Versiones fijadas.** Todas las imágenes de Docker están fijadas por digest (las del 10/12/2026), el código de OpenCanary, Beelzebub y Galah por commit y OpenCanary en la versión 0.9.10 de PyPI, de modo que un despliegue futuro construye lo mismo que se probó. Lo único que no se puede fijar son los paquetes de `apt` del contenedor atacante, porque Kali es una distribución *rolling*.
+
 Compose descarga OpenCanary, Beelzebub y Galah en un commit fijo y el servicio `ollama-init` descarga el modelo; no hay que clonar nada más ni instalar Ollama.
 
 Si las subredes 172.25.0.0/24 o 172.26.0.0/24 ya se usan en vuestro equipo, el despliegue fallará al crear las redes: comprobadlo con `docker network ls` y `ip route`.
@@ -190,7 +192,7 @@ Todas las pruebas se lanzan desde el contenedor atacante (172.25.0.100), dentro 
 |---|---|---|---|
 | 4 · Escaneo | `./lab.sh escanear` | nmap: descubrimiento, servicios y todos los puertos | `scan_<fecha>/` |
 | 5 · Interacciones | `./lab.sh interactuar` | Mismas órdenes SSH y rutas HTTP contra cada honeypot, con tiempos | `interact_<fecha>/ssh.jsonl`, `http.jsonl` |
-| 6 · Detecciones | `./lab.sh detecciones` | Qué registró cada honeypot desde la IP del atacante | `detections_<fecha>.json` |
+| 6 · Detecciones | `./lab.sh detecciones` | Qué registró cada honeypot desde la IP del atacante y alertas: cebo leído, credenciales del cebo reutilizadas, firma de nmap | `detections_<fecha>.json` |
 | 7 · Recursos | `./lab.sh recursos` | CPU y memoria de cada contenedor | `stats_<fecha>.json` |
 | 8 · Informe | `./lab.sh informe` | Junta lo anterior en un Markdown | `informe_<fecha>.md` |
 | 11 · Variabilidad | `./lab.sh variabilidad` | Repite la batería N veces y compara qué cambia entre ejecuciones (uid, kernel, hostname…) | `variabilidad_<fecha>.md` |

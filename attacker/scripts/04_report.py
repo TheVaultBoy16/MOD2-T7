@@ -74,6 +74,7 @@ def detections_section(doc, since):
     doc.p(f"Eventos desde la IP del atacante ({det.ATTACKER})"
           + (f" desde {since} UTC, inicio del último escaneo." if since else "."))
     doc.table(det.HEADERS, det.summary_rows(res))
+    det.add_alerts(doc, det.alerts(os.environ.get("LOGS_DIR", "/logs"), det.ATTACKER, since))
     det.add_details(doc, res, top=6)
     g = res.get("galah")
     if g and g["events"]:

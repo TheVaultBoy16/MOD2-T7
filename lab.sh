@@ -46,6 +46,9 @@ case "${LAB_GPU:-auto}" in
   *)        if nvidia_available; then GPU=nvidia; elif amd_available; then GPU=amd; else GPU=cpu; fi ;;
 esac
 set_dc
+# Mismas imágenes (fijadas por digest) que en docker-compose.yml
+BUSYBOX_IMG="busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"   # busybox:1.36
+OLLAMA_IMG="ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd"   # ollama/ollama
 gpu_label() { case "$GPU" in nvidia) echo "GPU NVIDIA" ;; amd) echo "GPU AMD (ROCm)" ;; *) echo "CPU" ;; esac; }
 
 # Fabricante de la gráfica: nvidia | amd | intel | none
@@ -142,7 +145,7 @@ elegir_acelerador() {
       fi
     fi
     echo "  Comprobando que un contenedor ve la GPU..."
-    if docker run --rm --gpus all --entrypoint nvidia-smi ollama/ollama:latest -L 2>/dev/null | grep -q GPU; then
+    if docker run --rm --gpus all --entrypoint nvidia-smi "$OLLAMA_IMG" -L 2>/dev/null | grep -q GPU; then
       ok "Docker ve la GPU NVIDIA"; GPU=nvidia
     else
       fail "Docker no consigue usar la GPU"; use_cpu; return 0
@@ -269,7 +272,7 @@ escanear() {
 # la caché, se vacía antes de la batería: se para Galah, se borra cache.db y se arranca.
 vaciar_cache_galah() {
   $DC stop galah >/dev/null 2>&1
-  docker run --rm -v "$PWD/logs/galah":/g busybox:1.36 rm -f /g/cache.db
+  docker run --rm -v "$PWD/logs/galah":/g "$BUSYBOX_IMG" rm -f /g/cache.db
   $DC start galah >/dev/null 2>&1
   sleep 2
   ok "caché de Galah vaciada"
@@ -412,7 +415,7 @@ reset_all() {
   [ "$c" = "BORRAR" ] || { warn "cancelado"; return; }
   $DC down -v --remove-orphans
   # los ficheros los crean los contenedores (root): se borran desde un contenedor
-  docker run --rm -v "$PWD":/w busybox:1.36 rm -rf /w/logs /w/results
+  docker run --rm -v "$PWD":/w "$BUSYBOX_IMG" rm -rf /w/logs /w/results
   ok "laboratorio eliminado; el próximo despliegue empieza de cero"
 }
 

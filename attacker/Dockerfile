@@ -1,4 +1,6 @@
-FROM kalilinux/kali-rolling
+# kalilinux/kali-rolling del 10/12/2026. Los paquetes de apt siguen siendo los del
+# momento de construir (Kali es rolling): nmap y el resto pueden cambiar de versión.
+FROM kalilinux/kali-rolling@sha256:007d88a0c53beea522372fcb259cf07e2134e1fbeb10ac5dcfdaf2b56a3ee8cd
 
 # El paquete nmap de Kali instala el binario con capabilities de fichero
 # (cap_net_raw, cap_net_admin...). Docker no concede NET_ADMIN al contenedor, así
