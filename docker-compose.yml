@@ -68,6 +68,37 @@ services:
 
     networks:
       - dmz
+      
+ # Honeypot web basado en LLM
+  galah:
+    build:
+      context: ./galah
+      dockerfile: Dockerfile
+    image: ibertex-galah:local
+    container_name: ibertex-galah
+    restart: unless-stopped
+    ports:
+      - "8083:8080"
+    command:
+      - "--provider"
+      - "ollama"
+      - "--model"
+      - "qwen2.5:3b"
+      - "--server-url"
+      - "http://172.25.0.1:11434"
+      - "--interface"
+      - "0.0.0.0"
+      - "--config-file"
+      - "/galah/config/config-lab.yaml"
+      - "--event-log-file"
+      - "/galah/logs/galah.json"
+      - "--cache-db-file"
+      - "/galah/logs/cache.db"
+    volumes:
+      - ./galah/config/config-lab.yaml:/galah/config/config-lab.yaml:ro
+      - ./logs/galah:/galah/logs
+    networks:
+      - dmz
 
 networks:
   dmz:
