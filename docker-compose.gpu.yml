@@ -1,0 +1,12 @@
+# Aceleración por GPU NVIDIA para Ollama (opcional).
+# lab.sh lo añade solo si Docker tiene el runtime de NVIDIA (nvidia-container-toolkit).
+# Uso manual: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -69,6 +69,8 @@ El laboratorio solo depende de Docker; no hay que instalar nada más en el anfit
 | Arquitectura | x86_64 o arm64 |
 | Red | Acceso a Internet en el primer despliegue (imágenes, código y modelo) |
 
+**GPU NVIDIA (opcional).** Sin GPU, el LLM corre en CPU: funciona, pero cada respuesta de Beelzebub o Galah tarda entre 5 y 60 s. Con una GPU NVIDIA y [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) instalado, `lab.sh` la detecta y la usa sola (`docker-compose.gpu.yml`); las respuestas bajan a 1-2 s. Para forzar CPU: `LAB_GPU=0 ./lab.sh`.
+
 Compose descarga OpenCanary, Beelzebub y Galah en un commit fijo y el servicio `ollama-init` descarga el modelo; no hay que clonar nada más ni instalar Ollama.
 
 Si las subredes 172.25.0.0/24 o 172.26.0.0/24 ya se usan en vuestro equipo, el despliegue fallará al crear las redes: comprobadlo con `docker network ls` y `ip route`.
