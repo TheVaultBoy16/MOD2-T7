@@ -119,6 +119,25 @@ services:
     <<: *hardening
     build:
       context: https://github.com/0x4D31/galah.git#8f77b85e892731cf1402963d8121c79fef0e59c7
+      # Dockerfile propio en lugar del upstream: aquel compila con "go build -o galah"
+      # y, como en la raíz ya existe la carpeta galah/, el binario acaba en
+      # galah/galah/galah. Aquí se compila en una etapa aparte y la imagen final
+      # solo lleva el binario y la configuración, ejecutándose sin root.
+      dockerfile_inline: |
+        FROM golang:1.22-bookworm AS build
+        WORKDIR /src
+        COPY . .
+        RUN go mod download && go build -o /out/galah ./cmd/galah
+
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+            && rm -rf /var/lib/apt/lists/* \
+            && useradd -r -u 10001 galah
+        WORKDIR /galah
+        COPY --from=build /out/galah /usr/local/bin/galah
+        COPY --from=build /src/config ./config
+        USER galah
+        ENTRYPOINT ["/usr/local/bin/galah"]
     image: ibertex-galah:local
     container_name: ibertex-galah
     depends_on:
