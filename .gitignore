@@ -1,0 +1,6 @@
+# Evidencias generadas en cada ejecución (no versionar)
+logs/
+results/
+beelzebub/state/*
+!beelzebub/state/.gitkeep
+.env
