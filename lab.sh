@@ -25,23 +25,141 @@ title() { printf "\n${B}${C}== %s ==${N}\n" "$1"; }
 pause() { [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ] && read -rp $'\nPulsa Enter para volver al menú...' _; }
 ts()    { date +%Y%m%d_%H%M%S; }
 
-# GPU para el LLM: LAB_GPU=auto (por defecto) | nvidia | amd | cpu
-#   nvidia: Docker con el runtime de NVIDIA (nvidia-container-toolkit)
-#   amd:    /dev/kfd y /dev/dri presentes (driver amdgpu + ROCm)
-#   cpu:    cualquier otro caso (Intel, Apple, AMD sin ROCm, sin GPU)
+# ------------------------------------------------------- acelerador del LLM
+# La elección (nvidia / amd / cpu) se guarda en .lab.env y se puede forzar con
+# LAB_GPU=nvidia|amd|cpu. Sin elección guardada: auto (GPU si Docker ya puede
+# usarla, si no CPU). La opción «Desplegar» pregunta y guarda la elección.
+if [ -z "${LAB_GPU:-}" ] && [ -f .lab.env ]; then . ./.lab.env; fi
 nvidia_available() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; }
 amd_available()    { [ -e /dev/kfd ] && [ -d /dev/dri ]; }
+set_dc() {
+  case "$GPU" in
+    nvidia) DC="docker compose -f docker-compose.yml -f docker-compose.nvidia.yml" ;;
+    amd)    DC="docker compose -f docker-compose.yml -f docker-compose.amd.yml" ;;
+    *)      GPU=cpu; DC="docker compose" ;;
+  esac
+}
 case "${LAB_GPU:-auto}" in
   nvidia|1) GPU=nvidia ;;
   amd)      GPU=amd ;;
   cpu|0)    GPU=cpu ;;
   *)        if nvidia_available; then GPU=nvidia; elif amd_available; then GPU=amd; else GPU=cpu; fi ;;
 esac
-DC="docker compose"
-case "$GPU" in
-  nvidia) DC="docker compose -f docker-compose.yml -f docker-compose.nvidia.yml" ;;
-  amd)    DC="docker compose -f docker-compose.yml -f docker-compose.amd.yml" ;;
-esac
+set_dc
+gpu_label() { case "$GPU" in nvidia) echo "GPU NVIDIA" ;; amd) echo "GPU AMD (ROCm)" ;; *) echo "CPU" ;; esac; }
+
+# Fabricante de la gráfica: nvidia | amd | intel | none
+detect_vendor() {
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then echo nvidia; return; fi
+  local v l
+  for v in /sys/class/drm/card*/device/vendor; do
+    [ -r "$v" ] || continue
+    case "$(cat "$v")" in 0x10de) echo nvidia; return ;; 0x1002) echo amd; return ;; esac
+  done
+  if command -v lspci >/dev/null 2>&1; then
+    l=$(lspci 2>/dev/null | grep -iE "vga|3d|display")
+    if echo "$l" | grep -qi nvidia; then echo nvidia; return; fi
+    if echo "$l" | grep -qiE "amd|ati|radeon"; then echo amd; return; fi
+    if echo "$l" | grep -qi intel; then echo intel; return; fi
+  fi
+  echo none
+}
+
+restart_docker() {
+  if [ -d /run/systemd/system ]; then sudo systemctl restart docker; else sudo service docker restart; fi
+}
+
+# Instala nvidia-container-toolkit y lo registra en Docker (necesita sudo).
+install_nvidia_toolkit() {
+  local repo="https://nvidia.github.io/libnvidia-container"
+  if command -v apt-get >/dev/null; then
+    sudo apt-get update -qq && sudo apt-get install -y -qq curl gnupg >/dev/null || return 1
+    curl -fsSL "$repo/gpgkey" | sudo gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg || return 1
+    curl -fsSL "$repo/stable/deb/nvidia-container-toolkit.list" \
+      | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+      | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null || return 1
+    sudo apt-get update -qq && sudo apt-get install -y nvidia-container-toolkit || return 1
+  elif command -v dnf >/dev/null; then
+    curl -fsSL "$repo/stable/rpm/nvidia-container-toolkit.repo" | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo >/dev/null || return 1
+    sudo dnf install -y nvidia-container-toolkit || return 1
+  elif command -v zypper >/dev/null; then
+    sudo zypper --non-interactive ar "$repo/stable/rpm/nvidia-container-toolkit.repo" 2>/dev/null
+    sudo zypper --non-interactive --gpg-auto-import-keys install nvidia-container-toolkit || return 1
+  elif command -v pacman >/dev/null; then
+    sudo pacman -S --noconfirm --needed nvidia-container-toolkit || return 1
+  else
+    fail "gestor de paquetes no reconocido: instala nvidia-container-toolkit a mano"
+    return 1
+  fi
+  sudo nvidia-ctk runtime configure --runtime=docker && restart_docker
+}
+
+save_choice() {
+  set_dc
+  echo "LAB_GPU=$GPU" > .lab.env
+  ok "La IA usará: $(gpu_label) (guardado en .lab.env)"
+}
+use_cpu() { warn "Se usará CPU."; GPU=cpu; save_choice; }
+
+# Pregunta GPU o CPU, prepara lo necesario y guarda la elección.
+elegir_acelerador() {
+  local c v
+  title "Acelerador para la IA (Ollama)"
+  if [ -f .lab.env ]; then
+    echo "  Elección guardada: $(gpu_label)"
+    read -rp "  ¿Cambiarla? [s/N]: " c
+    [[ "$c" =~ ^[sS] ]] || return 0
+  fi
+  echo "  Beelzebub y Galah generan sus respuestas con un LLM local."
+  echo "    1) GPU  ${G}(recomendado)${N}: ~1-2 s por respuesta"
+  echo "    2) CPU: 5-60 s por respuesta; funciona en cualquier equipo"
+  read -rp "  Opción [1]: " c
+  if [ "${c:-1}" = 2 ]; then GPU=cpu; save_choice; return 0; fi
+
+  v=$(detect_vendor)
+  case "$v" in
+    nvidia) ok "GPU detectada: NVIDIA" ;;
+    amd)    ok "GPU detectada: AMD" ;;
+    intel)  warn "GPU detectada: Intel. Ollama no la acelera dentro de Docker."; use_cpu; return 0 ;;
+    *)      warn "No he podido detectar la gráfica."
+            read -rp "  ¿Qué gráfica tiene el equipo? [1] NVIDIA  [2] AMD  [3] Otra o ninguna: " c
+            case "$c" in 1) v=nvidia ;; 2) v=amd ;; *) use_cpu; return 0 ;; esac ;;
+  esac
+
+  if [ "$v" = nvidia ]; then
+    if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi -L >/dev/null 2>&1; then
+      fail "Falta el driver de NVIDIA (nvidia-smi no funciona)."
+      echo "         Instálalo con el método de tu distribución y reinicia; en WSL, actualiza el driver en Windows."
+      use_cpu; return 0
+    fi
+    if ! nvidia_available; then
+      warn "Docker todavía no puede usar la GPU: falta nvidia-container-toolkit."
+      read -rp "  ¿Instalarlo ahora? Pedirá la contraseña de sudo [S/n]: " c
+      if [[ "${c:-s}" =~ ^[sS] ]]; then
+        install_nvidia_toolkit || { fail "la instalación ha fallado"; use_cpu; return 0; }
+      else
+        use_cpu; return 0
+      fi
+    fi
+    echo "  Comprobando que un contenedor ve la GPU..."
+    if docker run --rm --gpus all --entrypoint nvidia-smi ollama/ollama:latest -L 2>/dev/null | grep -q GPU; then
+      ok "Docker ve la GPU NVIDIA"; GPU=nvidia
+    else
+      fail "Docker no consigue usar la GPU"; use_cpu; return 0
+    fi
+  else
+    if amd_available; then
+      ok "/dev/kfd presente: la imagen ollama/ollama:rocm ya trae ROCm, no hay que instalar nada"
+      GPU=amd
+    else
+      fail "No existe /dev/kfd: el driver amdgpu no expone ROCm (en WSL, ROCm no funciona con Docker)."
+      echo "         En Linux nativo suele bastar con un kernel reciente: https://rocm.docs.amd.com/"
+      use_cpu; return 0
+    fi
+  fi
+  save_choice
+}
+
 HONEYPOTS=(cowrie opencanary beelzebub galah)
 SSH_PASS="Ibertex2026"   # la aceptan Cowrie y Beelzebub (Cowrie rechaza root/root)
 
@@ -78,15 +196,13 @@ requisitos() {
   if [ "${mem:-0}" -ge 8 ]; then ok "RAM: ${mem} GB"; else warn "RAM: ${mem:-?} GB (se recomiendan 8 GB; el LLM irá lento o fallará)"; fi
 
   case "$GPU" in
-    nvidia) ok "GPU NVIDIA: Ollama usará la GPU" ;;
-    amd)    ok "GPU AMD (ROCm): Ollama usará la GPU con la imagen ollama/ollama:rocm" ;;
-    cpu)    if command -v nvidia-smi >/dev/null 2>&1; then
-              warn "hay GPU NVIDIA pero Docker no puede usarla (falta nvidia-container-toolkit): el LLM irá por CPU"
-            elif lspci 2>/dev/null | grep -qiE "vga.*(amd|radeon)"; then
-              warn "hay GPU AMD pero sin ROCm (/dev/kfd no existe): el LLM irá por CPU"
-            else
-              ok "sin GPU compatible: el LLM irá por CPU (más lento, pero funciona)"
-            fi ;;
+    nvidia|amd) ok "IA en $(gpu_label)" ;;
+    *) local gv; gv=$(detect_vendor)
+       if [ "$gv" = nvidia ] || [ "$gv" = amd ]; then
+         warn "IA en CPU aunque hay GPU ${gv^^}: elígela en «Desplegar» para acelerar el LLM"
+       else
+         ok "IA en CPU (no hay GPU NVIDIA ni AMD)"
+       fi ;;
   esac
 
   local disk; disk=$(df -Pk . | awk 'NR==2 {printf "%d", $4/1024/1024}')
@@ -112,6 +228,8 @@ requisitos() {
 desplegar() {
   title "Despliegue del laboratorio"
   requisitos || { fail "Corrige los requisitos antes de desplegar."; return 1; }
+  if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ]; then elegir_acelerador; fi
+  echo; echo "  IA en: $(gpu_label)"
   mkdir -p logs results
   echo
   echo "La primera vez descarga imágenes, compila 4 imágenes y baja el modelo (~2 GB)."
@@ -267,7 +385,7 @@ menu() {
   while true; do
     clear 2>/dev/null || true
     local st="${R}parado${N}"; running attacker && st="${G}en marcha${N}"
-    local hw="CPU"; [ "$GPU" = nvidia ] && hw="GPU NVIDIA"; [ "$GPU" = amd ] && hw="GPU AMD (ROCm)"
+    local hw; hw=$(gpu_label)
     cat <<EOF
 ${B}${C}
   ╔══════════════════════════════════════════════════════════╗

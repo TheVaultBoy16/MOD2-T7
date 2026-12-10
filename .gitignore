@@ -5,3 +5,4 @@ beelzebub/state/*
 !beelzebub/state/.gitkeep
 .env
 __pycache__/
+.lab.env

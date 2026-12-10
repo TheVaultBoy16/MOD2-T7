@@ -69,15 +69,15 @@ El laboratorio solo depende de Docker; no hay que instalar nada más en el anfit
 | Arquitectura | x86_64 o arm64 |
 | Red | Acceso a Internet en el primer despliegue (imágenes, código y modelo) |
 
-**GPU (opcional).** Sin GPU, el LLM corre en CPU: funciona, pero cada respuesta de Beelzebub o Galah tarda entre 5 y 60 s. `lab.sh` detecta la GPU y la usa sola, y las respuestas bajan a 1-2 s:
+**GPU (opcional, recomendada).** Beelzebub y Galah generan sus respuestas con un LLM. Con CPU cada respuesta tarda entre 5 y 60 s; con GPU, 1-2 s. Al elegir **Desplegar**, `lab.sh` pregunta GPU o CPU y, si se elige GPU:
 
-| GPU | Qué hace falta en el anfitrión | Fichero que añade `lab.sh` |
-|---|---|---|
-| NVIDIA | Driver + [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) | `docker-compose.nvidia.yml` |
-| AMD | Driver `amdgpu` con [ROCm](https://rocm.docs.amd.com/) (`/dev/kfd` presente) | `docker-compose.amd.yml` (imagen `ollama/ollama:rocm`) |
-| Otras (Intel, sin GPU) | — | ninguno: CPU |
+| Gráfica | Qué hace `lab.sh` |
+|---|---|
+| NVIDIA | Comprueba el driver (`nvidia-smi`). Si falta [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), ofrece instalarlo (apt, dnf, zypper o pacman, con `sudo`) y verifica que un contenedor ve la GPU. Usa `docker-compose.nvidia.yml`. |
+| AMD | Comprueba que existe `/dev/kfd` (driver `amdgpu`, de serie en kernels recientes). No hay que instalar ROCm: lo trae la imagen `ollama/ollama:rocm`. Usa `docker-compose.amd.yml`. |
+| Intel u otra | Ollama no la acelera dentro de Docker: CPU. |
 
-Para elegir a mano: `LAB_GPU=cpu ./lab.sh`, `LAB_GPU=nvidia ./lab.sh` o `LAB_GPU=amd ./lab.sh`. Con tarjetas AMD que ROCm no soporta oficialmente, exportad `HSA_OVERRIDE_GFX_VERSION` (por ejemplo `10.3.0` para RDNA2).
+El driver de la gráfica no se instala automáticamente (requiere reinicio y depende del equipo); si falta, `lab.sh` lo indica y sigue con CPU. La elección se guarda en `.lab.env` y se puede forzar con `LAB_GPU=cpu|nvidia|amd ./lab.sh`. Con tarjetas AMD que ROCm no soporta oficialmente, exportad `HSA_OVERRIDE_GFX_VERSION` (por ejemplo `10.3.0` para RDNA2).
 
 Compose descarga OpenCanary, Beelzebub y Galah en un commit fijo y el servicio `ollama-init` descarga el modelo; no hay que clonar nada más ni instalar Ollama.
 
