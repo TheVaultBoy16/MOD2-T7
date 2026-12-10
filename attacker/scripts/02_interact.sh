@@ -8,6 +8,9 @@ TS=$(date +%Y%m%d_%H%M%S)
 OUT="/results/interact_${TS}"
 mkdir -p "$OUT"
 
+# Cowrie rechaza root/root y root/123456 por defecto (userdb); Beelzebub acepta las de passwordRegex.
+# Ibertex2026 la aceptan los dos.
+PASS="Ibertex2026"
 SSH_TARGETS=("cowrie:172.25.0.11:2222" "beelzebub:172.25.0.13:22")
 HTTP_TARGETS=("opencanary:http://172.25.0.12" "beelzebub:http://172.25.0.13" "galah:http://172.25.0.14:8080")
 
@@ -19,8 +22,8 @@ for t in "${SSH_TARGETS[@]}"; do
   IFS=: read -r name ip port <<< "$t"
   for c in "${CMDS[@]}"; do
     start=$(date +%s.%N)
-    resp=$(timeout 60 sshpass -p root ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-           -p "$port" "root@$ip" "$c" 2>&1)
+    resp=$(timeout 60 sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+           -p "$port" "root@$ip" "$c" </dev/null 2>&1)
     end=$(date +%s.%N)
     jq -nc --arg hp "$name" --arg cmd "$c" --arg out "$resp" \
        --argjson t "$(python3 -c "print(round($end-$start,3))")" \

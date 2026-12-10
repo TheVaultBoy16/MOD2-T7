@@ -1,5 +1,17 @@
 # Ibertex · Laboratorio de Honeypots y Deception con IA
 
+## Inicio rápido
+
+```bash
+git clone https://github.com/TheVaultBoy16/MOD2-T7.git
+cd MOD2-T7
+./lab.sh
+```
+
+`lab.sh` abre un menú para comprobar los requisitos, desplegar el laboratorio, lanzar las pruebas (escaneo, interacciones, detecciones), abrir sesiones manuales contra cada honeypot y generar el informe de resultados. La opción **12 · Demostración completa** lo ejecuta todo seguido.
+
+Cada opción también se puede lanzar directamente, por ejemplo `./lab.sh desplegar`, `./lab.sh demo` o `./lab.sh informe` (lista completa: `./lab.sh ayuda`).
+
 ## 1. Descripción del proyecto
 
 Este proyecto desarrolla un laboratorio de ciberseguridad para la empresa ficticia **Ibertex**, cuyo objetivo es desplegar y analizar diferentes tecnologías de *honeypots* dentro de una infraestructura de red simulada.
@@ -75,6 +87,8 @@ Si las subredes 172.25.0.0/24 o 172.26.0.0/24 ya se usan en vuestro equipo, el d
 
 ```text
 MOD2-T7/
+├── lab.sh                # menú del laboratorio
+├── check.sh              # comprobación automática
 ├── docker-compose.yml
 ├── .env.example
 ├── config/
@@ -85,7 +99,7 @@ MOD2-T7/
 │   └── state/
 ├── attacker/
 │   ├── Dockerfile
-│   └── scripts/          # 01_scan.sh, 02_interact.sh
+│   └── scripts/          # 01_scan.sh, 02_interact.sh, 03_detections.py, 04_report.py
 ├── logs/                 # generado al desplegar (no se versiona)
 └── results/              # salidas del atacante (no se versiona)
 ```
@@ -159,28 +173,20 @@ Para reconstruir las imágenes después de modificar su configuración:
 docker compose up -d --build
 ```
 
-## 7. Pruebas de funcionamiento
+## 7. Pruebas
 
-Las pruebas se lanzan desde el contenedor atacante, dentro de la DMZ, como en el incidente de Ibertex:
+Todas las pruebas se lanzan desde el contenedor atacante (172.25.0.100), dentro de la DMZ, como en el incidente de Ibertex. Desde el menú o directamente:
 
-```bash
-docker compose exec attacker /opt/ibertex/01_scan.sh      # reconocimiento con nmap
-docker compose exec attacker /opt/ibertex/02_interact.sh  # misma batería SSH/HTTP contra cada honeypot
-docker compose exec attacker bash                         # pruebas manuales
-```
+| Opción del menú | Orden directa | Qué hace | Resultado en `results/` |
+|---|---|---|---|
+| 4 · Escaneo | `./lab.sh escanear` | nmap: descubrimiento, servicios y todos los puertos | `scan_<fecha>/` |
+| 5 · Interacciones | `./lab.sh interactuar` | Mismas órdenes SSH y rutas HTTP contra cada honeypot, con tiempos | `interact_<fecha>/ssh.jsonl`, `http.jsonl` |
+| 6 · Detecciones | `./lab.sh detecciones` | Qué registró cada honeypot desde la IP del atacante | `detections_<fecha>.json` |
+| 7 · Recursos | `./lab.sh recursos` | CPU y memoria de cada contenedor | `stats_<fecha>.json` |
+| 8 · Informe | `./lab.sh informe` | Junta lo anterior en un Markdown | `informe_<fecha>.md` |
+| 9 · Sesión manual | — | SSH/Telnet/HTTP interactivo contra cada honeypot | — |
 
-Los resultados quedan en `results/` y los registros de cada honeypot en `logs/`.
-
-Comprobaciones rápidas desde el anfitrión:
-
-```bash
-ssh -p 2222 root@127.0.0.1        # Cowrie
-curl -i http://127.0.0.1:8081/    # OpenCanary
-ssh -p 2224 root@127.0.0.1        # Beelzebub (LLM); contraseña: root
-curl -i http://127.0.0.1:8083/wp-login.php   # Galah (LLM)
-```
-
-La primera respuesta de los honeypots LLM tarda más porque el modelo se carga en memoria.
+Credenciales para las pruebas manuales: usuario `root`, contraseña `Ibertex2026` (la aceptan Cowrie y Beelzebub; Cowrie rechaza `root/root` a propósito).
 
 ## 8. Recopilación de evidencias
 
