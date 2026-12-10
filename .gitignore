@@ -4,3 +4,4 @@ results/
 beelzebub/state/*
 !beelzebub/state/.gitkeep
 .env
+__pycache__/
