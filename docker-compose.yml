@@ -15,7 +15,7 @@ services:
   # ---------------------------------------------------------------- utilidades
   # Ajusta permisos de los directorios de logs (Cowrie corre como uid 999).
   init-perms:
-    image: busybox:1.36
+    image: busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662   # busybox:1.36
     command: >
       sh -c "mkdir -p /logs/cowrie /logs/opencanary /logs/beelzebub /logs/galah &&
              chown -R 999:999 /logs/cowrie && chmod -R a+rwX /logs"
@@ -25,7 +25,7 @@ services:
   # LLM local (sustituye al Ollama instalado a mano en el anfitrión).
   ollama:
     <<: *hardening
-    image: ollama/ollama:latest
+    image: ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd   # ollama/ollama:latest del 10/12/2026
     container_name: ibertex-ollama
     environment:
       # Mantener el modelo cargado en memoria: evita que la primera petición tras
@@ -44,7 +44,7 @@ services:
   # Descarga el modelo base y crea el modelo del laboratorio (ibertex-llm) con
   # los límites de config/ollama/Modelfile. Termina al acabar.
   ollama-init:
-    image: ollama/ollama:latest
+    image: ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     labels:
       # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
       - "ibertex.config-hash=${CFG_HASH_OLLAMA:-}"
@@ -93,7 +93,18 @@ services:
     build:
       # Mismo commit que teníais en local, pero descargado por Compose.
       context: https://github.com/thinkst/opencanary.git#cc5cc9d1291d81f336128f8b2f36cbf957b3c5ee
-      dockerfile: Dockerfile.stable
+      # Basado en Dockerfile.stable de ese commit, que instala opencanary desde PyPI sin
+      # versión (la última que haya). Aquí se fijan la imagen base y la versión 0.9.10.
+      dockerfile_inline: |
+        # python:3.10-bookworm
+        FROM python@sha256:f72a86806f92fe13a49f49aeca1db0b19ea5cf4a0470b842a01b0e14314945b8
+        COPY --from=docker.io/astral/uv:0.11.7 /uv /uvx /bin/
+        RUN apt-get update && apt-get -yq install --no-install-recommends \
+              sudo build-essential libssl-dev libffi-dev libpcap-dev \
+            && apt-get autoremove -yq && apt-get clean && rm -rf /var/lib/apt/lists/*
+        RUN uv pip install --system "opencanary[required-for-snmp]==0.9.10"
+        ENTRYPOINT [ "opencanaryd" ]
+        CMD [ "--dev", "--uid=nobody", "--gid=nogroup" ]
     image: ibertex-opencanary:stable
     labels:
       # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
@@ -122,6 +133,21 @@ services:
     <<: *hardening
     build:
       context: https://github.com/mariocandela/beelzebub.git#a82ba73819c3f5e66705bae095ef4ade80981823
+      # Igual que el Dockerfile de ese commit, con la imagen de compilación fijada.
+      dockerfile_inline: |
+        # golang:alpine
+        FROM golang@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS builder
+        ENV GO111MODULE=on CGO_ENABLED=0 GOOS=linux
+        RUN apk add git
+        WORKDIR /build
+        COPY . .
+        RUN go mod download
+        RUN go run . plugin install --no-build
+        RUN go build -o main . && mkdir /dist && cp /build/main /dist/
+        FROM scratch
+        COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+        COPY --from=builder /dist/main /
+        ENTRYPOINT ["/main", "run"]
     image: ibertex-beelzebub:local
     labels:
       # lab.sh calcula la huella de la configuración montada; si cambia, se recrea el contenedor
@@ -153,7 +179,8 @@ services:
       # galah/galah/galah. Aquí se compila en una etapa aparte y la imagen final
       # solo lleva el binario y la configuración, ejecutándose sin root.
       dockerfile_inline: |
-        FROM golang:1.22-bookworm AS build
+        # golang:1.22-bookworm
+        FROM golang@sha256:3d699e4d15d0f8f13c9195c0632a16702b8cbdece2955af1c23b37ae5d55a253 AS build
         WORKDIR /src
         COPY . .
         # Galah corta cada respuesta a los 10 s (WriteTimeout fijo en el código). Con el
@@ -164,7 +191,8 @@ services:
             && grep -q 'WriteTimeout: 120' internal/server/server.go
         RUN go mod download && go build -o /out/galah ./cmd/galah
 
-        FROM debian:bookworm-slim
+        # debian:bookworm-slim
+        FROM debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
         RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
             && rm -rf /var/lib/apt/lists/* \
             && useradd -r -u 10001 galah
