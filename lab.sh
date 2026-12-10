@@ -25,15 +25,23 @@ title() { printf "\n${B}${C}== %s ==${N}\n" "$1"; }
 pause() { [ -t 0 ] && [ "${NONINTERACTIVE:-0}" = 0 ] && read -rp $'\nPulsa Enter para volver al menú...' _; }
 ts()    { date +%Y%m%d_%H%M%S; }
 
-# GPU: LAB_GPU=auto (por defecto) la usa si Docker tiene el runtime de NVIDIA;
-# LAB_GPU=0 fuerza CPU; LAB_GPU=1 la exige.
-gpu_available() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; }
-DC="docker compose"
+# GPU para el LLM: LAB_GPU=auto (por defecto) | nvidia | amd | cpu
+#   nvidia: Docker con el runtime de NVIDIA (nvidia-container-toolkit)
+#   amd:    /dev/kfd y /dev/dri presentes (driver amdgpu + ROCm)
+#   cpu:    cualquier otro caso (Intel, Apple, AMD sin ROCm, sin GPU)
+nvidia_available() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; }
+amd_available()    { [ -e /dev/kfd ] && [ -d /dev/dri ]; }
 case "${LAB_GPU:-auto}" in
-  1)    DC="docker compose -f docker-compose.yml -f docker-compose.gpu.yml" ;;
-  auto) gpu_available && DC="docker compose -f docker-compose.yml -f docker-compose.gpu.yml" ;;
+  nvidia|1) GPU=nvidia ;;
+  amd)      GPU=amd ;;
+  cpu|0)    GPU=cpu ;;
+  *)        if nvidia_available; then GPU=nvidia; elif amd_available; then GPU=amd; else GPU=cpu; fi ;;
 esac
-using_gpu() { [[ "$DC" == *gpu* ]]; }
+DC="docker compose"
+case "$GPU" in
+  nvidia) DC="docker compose -f docker-compose.yml -f docker-compose.nvidia.yml" ;;
+  amd)    DC="docker compose -f docker-compose.yml -f docker-compose.amd.yml" ;;
+esac
 HONEYPOTS=(cowrie opencanary beelzebub galah)
 SSH_PASS="Ibertex2026"   # la aceptan Cowrie y Beelzebub (Cowrie rechaza root/root)
 
@@ -69,10 +77,17 @@ requisitos() {
   local mem; mem=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo 2>/dev/null)
   if [ "${mem:-0}" -ge 8 ]; then ok "RAM: ${mem} GB"; else warn "RAM: ${mem:-?} GB (se recomiendan 8 GB; el LLM irá lento o fallará)"; fi
 
-  if using_gpu; then ok "GPU NVIDIA disponible: Ollama usará la GPU"
-  elif command -v nvidia-smi >/dev/null 2>&1; then
-    warn "hay GPU NVIDIA pero Docker no puede usarla (falta nvidia-container-toolkit): el LLM irá por CPU, más lento"
-  else ok "sin GPU NVIDIA: el LLM irá por CPU (más lento, pero funciona)"; fi
+  case "$GPU" in
+    nvidia) ok "GPU NVIDIA: Ollama usará la GPU" ;;
+    amd)    ok "GPU AMD (ROCm): Ollama usará la GPU con la imagen ollama/ollama:rocm" ;;
+    cpu)    if command -v nvidia-smi >/dev/null 2>&1; then
+              warn "hay GPU NVIDIA pero Docker no puede usarla (falta nvidia-container-toolkit): el LLM irá por CPU"
+            elif lspci 2>/dev/null | grep -qiE "vga.*(amd|radeon)"; then
+              warn "hay GPU AMD pero sin ROCm (/dev/kfd no existe): el LLM irá por CPU"
+            else
+              ok "sin GPU compatible: el LLM irá por CPU (más lento, pero funciona)"
+            fi ;;
+  esac
 
   local disk; disk=$(df -Pk . | awk 'NR==2 {printf "%d", $4/1024/1024}')
   if [ "${disk:-0}" -ge 10 ]; then ok "disco libre: ${disk} GB"; else warn "disco libre: ${disk:-?} GB (se recomiendan 10 GB)"; fi
@@ -252,7 +267,7 @@ menu() {
   while true; do
     clear 2>/dev/null || true
     local st="${R}parado${N}"; running attacker && st="${G}en marcha${N}"
-    local hw="CPU"; using_gpu && hw="GPU NVIDIA"
+    local hw="CPU"; [ "$GPU" = nvidia ] && hw="GPU NVIDIA"; [ "$GPU" = amd ] && hw="GPU AMD (ROCm)"
     cat <<EOF
 ${B}${C}
   ╔══════════════════════════════════════════════════════════╗

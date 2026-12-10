@@ -1,0 +1,14 @@
+# Aceleración por GPU AMD (ROCm) para Ollama (opcional).
+# lab.sh lo añade si existen /dev/kfd y /dev/dri (driver amdgpu con ROCm en el anfitrión).
+# Uso manual: docker compose -f docker-compose.yml -f docker-compose.amd.yml up -d
+# Ollama corre como root dentro del contenedor, así que basta con pasarle los dispositivos.
+services:
+  ollama:
+    image: ollama/ollama:rocm
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    environment:
+      # Solo se pasa si está definida en el anfitrión. Para tarjetas que ROCm no soporta
+      # oficialmente: 10.3.0 (RDNA2) u 11.0.0 (RDNA3).
+      - HSA_OVERRIDE_GFX_VERSION
