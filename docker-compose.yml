@@ -55,6 +55,10 @@ services:
     <<: *hardening
     image: cowrie/cowrie:latest   # TODO: fijar un tag concreto antes de entregar
     container_name: ibertex-cowrie
+    environment:
+      # Telnet viene desactivado por defecto en Cowrie; se activa por variable de
+      # entorno (equivale a [telnet] enabled = yes en cowrie.cfg).
+      - COWRIE_TELNET_ENABLED=yes
     depends_on:
       init-perms:
         condition: service_completed_successfully
