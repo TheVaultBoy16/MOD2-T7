@@ -20,7 +20,8 @@ done
 
 echo "== Puertos en la DMZ (desde el atacante)"
 while read -r name ip port; do
-  docker compose exec -T attacker nc -z -w 3 "$ip" "$port" >/dev/null 2>&1 \
+  # </dev/null: sin esto, "docker compose exec" se come la lista del bucle
+  docker compose exec -T attacker nc -z -w 3 "$ip" "$port" </dev/null >/dev/null 2>&1 \
     && ok "$name $ip:$port" || ko "$name $ip:$port"
 done <<'LIST'
 cowrie-ssh      172.25.0.11 2222
