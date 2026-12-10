@@ -42,8 +42,10 @@ for t in "${SSH_TARGETS[@]}"; do
     secs=$(python3 -c "print(round($end-$start,3))")
     if   [ $rc -eq 124 ];       then st="TIMEOUT (120 s)"
     elif [ -z "${resp//[[:space:]]/}" ]; then st="respuesta vacía"
-    elif [ $rc -ne 0 ] && [ $rc -ne 1 ] && [ $rc -ne 127 ]; then
-      st="ERROR: $(printf '%s' "$resp" | tr -s '\r\n' '  ' | rev | cut -c1-55 | rev)"
+    elif [ $rc -eq 255 ] || { [ $rc -ge 2 ] && [ $rc -le 7 ] && [ -z "$resp" ]; } || [[ "$resp" == ssh:* ]]; then
+      # 255 = fallo de ssh; 2-7 sin salida = fallo de sshpass (contraseña, conexión...).
+      # Cualquier otro código es la orden que falla DENTRO del honeypot: es una respuesta.
+      st="ERROR: $(printf '%s' "$resp" | tr -s '\r\n' '  ' | tail -c 55)"
     else st="$(snippet "$resp")"; fi
     result "$secs" "$st"
     jq -nc --arg hp "$name" --arg cmd "$c" --arg out "$resp" --argjson rc "$rc" --argjson t "$secs" \
