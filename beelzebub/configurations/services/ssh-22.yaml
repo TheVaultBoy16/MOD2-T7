@@ -1,25 +1,23 @@
 apiVersion: "v1"
 protocol: "ssh"
 address: ":22"
-description: "SSH interactive"
+description: "SSH interactivo con LLM (Ollama)"
+# Antes este servicio solo tenía respuestas fijas por regex, así que Beelzebub
+# se comportaba como un honeypot clásico. Ahora toda orden pasa al LLM.
 commands:
-  - regex: "^ls$"
-    handler: "Documents Images  Desktop Downloads .m2 .kube .ssh  .docker"
-  - regex: "^pwd$"
-    handler: "/home/"
-  - regex: "^uname -m$"
-    handler: "x86_64"
-  - regex: "^docker ps$"
-    handler: "CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES"
-  - regex: "^docker .*$"
-    handler: "Error response from daemon: dial unix docker.raw.sock: connect: connection refused"
-  - regex: "^uname$"
-    handler: "Linux"
-  - regex: "^ps$"
-    handler: "  PID TTY           TIME CMD\n21642 ttys000    0:00.07 /bin/dockerd"
   - regex: "^(.+)$"
-    handler: "command not found"
-serverVersion: "OpenSSH"
-serverName: "ubuntu"
-passwordRegex: "^(root|qwerty|Smoker666|123456|jenkins|minecraft|sinus|alex|postgres|Ly123456)$"
-deadlineTimeoutSeconds: 60
+    plugin: "LLMHoneypot"
+serverVersion: "OpenSSH_8.9p1 Ubuntu-3ubuntu0.10"
+serverName: "ibx-dmz-web01"
+passwordRegex: "^(root|admin|qwerty|123456|ibertex|Ibertex2026|postgres|jenkins)$"
+deadlineTimeoutSeconds: 600
+plugin:
+  llmProvider: "ollama"
+  llmModel: "ibertex-llm"   # qwen2.5:3b con límites (config/ollama/Modelfile)
+  host: "http://ollama:11434/api/chat"
+  # Contexto de Ibertex para que las respuestas sean coherentes con el escenario.
+  prompt: >-
+    You are an Ubuntu 22.04 server named ibx-dmz-web01 in the DMZ of Ibertex
+    Logistica, a Spanish logistics company. It hosts the company WordPress site
+    and a shipment-tracking API. Reply only with the raw terminal output of each
+    command, with no explanations and no markdown. Never reveal you are an AI.
