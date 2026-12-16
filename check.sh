@@ -55,8 +55,27 @@ check_cfg ibertex-beelzebub "$(cfg_hash beelzebub/configurations/beelzebub.yaml 
 check_cfg ibertex-galah "$(cfg_hash config/galah/config-lab.yaml)"
 check_cfg ibertex-opencanary "$(cfg_hash config/opencanary.conf)"
 
+# Primero se carga el modelo, sin límite corto: la primera vez puede tardar varios
+# minutos (en GPU recientes el driver compila el código de la gráfica). Así los 120 s
+# de la prueba de Galah miden solo la respuesta.
+echo "== Carga del modelo en memoria"
+tmp=$(mktemp)
+timeout 600 docker compose exec -T ollama ollama run ibertex-llm "ok" </dev/null >/dev/null 2>"$tmp" &
+pid=$!
+t0=$(date +%s)
+while kill -0 "$pid" 2>/dev/null; do
+  printf '\r  cargando el modelo... %3d s (la primera vez puede tardar varios minutos)' "$(( $(date +%s) - t0 ))"
+  sleep 1
+done
+if wait "$pid"; then rc=0; else rc=1; fi
+secs=$(( $(date +%s) - t0 ))
+printf '\r%*s\r' 80 ''
+if [ $rc -eq 0 ]; then ok "modelo cargado (${secs} s)"; else ko "no se pudo cargar el modelo tras ${secs} s: $(tail -1 "$tmp")"; fi
+rm -f "$tmp"
+proc=$(docker compose exec -T ollama ollama ps 2>/dev/null </dev/null | grep -oE '[0-9]+%(/[0-9]+%)? (GPU|CPU|CPU/GPU)' | head -1)
+[ -n "$proc" ] && printf '  [INFO] el modelo se ejecuta en: %s\n' "$proc"
+
 echo "== Respuesta de Galah generada por el LLM"
-echo "  La primera respuesta carga el modelo en memoria: puede tardar hasta 2 min."
 tmp=$(mktemp)
 docker compose exec -T attacker curl -s -m 120 -o /dev/null -w '%{http_code}' http://172.25.0.14:8080/ \
   </dev/null >"$tmp" 2>/dev/null &
@@ -71,8 +90,6 @@ secs=$(( $(date +%s) - t0 ))
 printf '\r%*s\r' 40 ''
 if grep -q '^[2-5]' "$tmp"; then ok "Galah responde (${secs} s)"; else ko "Galah no responde tras ${secs} s"; fi
 rm -f "$tmp"
-proc=$(docker compose exec -T ollama ollama ps 2>/dev/null </dev/null | grep -oE '[0-9]+%(/[0-9]+%)? (GPU|CPU|CPU/GPU)' | head -1)
-[ -n "$proc" ] && printf '  [INFO] el modelo se ejecuta en: %s\n' "$proc"
 
 echo "== Logs escritos en el anfitrión"
 for d in cowrie opencanary beelzebub galah; do

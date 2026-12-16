@@ -56,7 +56,19 @@ services:
       - ./config/ollama/Modelfile:/Modelfile:ro
     # Tras crear ibertex-llm se borra la etiqueta qwen2.5:3b (los datos se conservan porque
     # ibertex-llm los usa): así ningún honeypot puede pedir el modelo sin límites.
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull qwen2.5:3b && ollama create ibertex-llm -f /Modelfile && ollama rm qwen2.5:3b"]
+    # Espera a que el servidor responda (hasta 3 min): con GPU, Ollama tarda en arrancar
+    # mientras detecta las gráficas, y una espera fija no basta en todos los equipos.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        i=0
+        until ollama list >/dev/null 2>&1; do
+          i=$$((i+1)); [ $$i -ge 180 ] && { echo "Ollama no responde tras 3 min"; exit 1; }
+          sleep 1
+        done
+        echo "Ollama listo tras $$i s"
+        ollama pull qwen2.5:3b && ollama create ibertex-llm -f /Modelfile && ollama rm qwen2.5:3b
     networks:
       - llm
 
@@ -249,6 +261,32 @@ services:
     networks:
       dmz:
         ipv4_address: 172.25.0.100
+
+  # ----------------------------------------------- excelencia (opcional)
+  # Agente de pentesting con LLM: reconoce la DMZ y decide sus acciones con un
+  # modelo local. Perfil "excelencia": NO arranca con el laboratorio normal; se
+  # lanza bajo demanda desde el menú. Reutiliza la imagen del atacante (nmap,
+  # curl, ssh, python3). Está en la red llm para hablar con Ollama y en la dmz
+  # para atacar a los honeypots. Necesita un modelo mayor que el de 3b de los
+  # honeypots (por defecto qwen2.5:7b): pide una GPU con 8 GB o más.
+  pentester:
+    image: ibertex-attacker:local
+    container_name: ibertex-pentester
+    profiles: ["excelencia"]
+    depends_on:
+      - attacker          # garantiza que la imagen del atacante está construida
+    environment:
+      - OLLAMA_URL=http://ollama:11434
+      - AGENT_MODEL=${AGENT_MODEL:-qwen2.5:7b}
+      - AGENT_MAX_STEPS=${AGENT_MAX_STEPS:-12}
+    command: ["python3", "/opt/pentester/agent.py"]
+    volumes:
+      - ./pentester:/opt/pentester:ro
+      - ./results:/results
+    networks:
+      dmz:
+        ipv4_address: 172.25.0.101
+      llm: {}
 
 networks:
   dmz:

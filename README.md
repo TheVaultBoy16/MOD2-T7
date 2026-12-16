@@ -57,7 +57,7 @@ Los puertos solo se publican en `127.0.0.1`, de modo que el laboratorio no es ac
 
 ## 3. Requisitos previos
 
-El laboratorio solo depende de Docker; no hay que instalar nada más en el anfitrión.
+El laboratorio solo depende de Docker; no hay que instalar nada más en el anfitrión. Si falta Docker Engine o el plugin de Compose, la opción **1 · Requisitos** (y también **Desplegar**) ofrece instalarlos con `sudo`: Docker con el [script oficial](https://get.docker.com) (o el paquete de la distribución en Arch y openSUSE) y Compose con el paquete `docker-compose-plugin` o, si no existe, el binario oficial v2.32.4. También detecta si el servicio está parado o si el usuario no está en el grupo `docker`. Docker Desktop no está probado; en WSL2 usad Docker Engine dentro de la distribución.
 
 | Requisito | Mínimo |
 |---|---|
